@@ -177,6 +177,8 @@ Organization単独、投稿日昇順専用、タグ、投稿者の追加索引�
 
 ## 7. 実行構成（採用）
 
+開発・ビルドのCLIはcfを採用する。公式の最新方針とWranglerとの関係は [cloudflare-tooling.md](./cloudflare-tooling.md) を参照。
+
 ```mermaid
 flowchart LR
   Cron[Cloudflare Cron] -->|workflow_dispatch| Actions[GitHub Actions / Node.js]
@@ -369,7 +371,7 @@ Qiita全件の巨大JSONをWorkersでパースする負荷試験や、そのた�
 
 | 段階 | 作業 | 完了条件 |
 | --- | --- | --- |
-| 1. 開発環境・DB | TypeScript、Hono JSX、Tailwind、Drizzle、Wrangler、Vitest、マイグレーション | articlesの10列・制約・索引4本、ローカル起動・型検査・ビルド |
+| 1. 開発環境・DB | TypeScript、Hono JSX、Tailwind、Drizzle、cf・Vite plugin・Vite+、Vitest、マイグレーション | articlesの10列・制約・索引4本、ローカル起動・型検査・ビルド |
 | 2. 記事同期 | Qiita取得、正規化、D1 REST API、条件付きUPSERT、差分・全件・削除 | 無変更スキップ、取得・保存失敗時の削除抑止、100バインド以内、再実行 |
 | 3. 記事一覧 | SSR、カード、絞り込み、ソート、ページ番号、レスポンシブ | 9条件と境界値、モバイル・キーボード操作 |
 | 4. 定期起動 | Workers Cron、workflow_dispatch、Actions排他、Secret | 5分差分・日次全件、重複・中断・手動再実行 |

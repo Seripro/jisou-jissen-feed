@@ -4,7 +4,7 @@
 
 状態：実装順序をユーザー確認済み。今回は計画の作成のみ。コード・設定・マイグレーション・workflowの実装、外部リソースの作成、デプロイは未実施。
 
-仕様の正本は [specification.md](./specification.md)。判断の理由は [memo.md](../memo.md) を参照する。
+仕様の正本は [specification.md](./specification.md)。判断の理由は [memo.md](../memo.md) を参照する。開発ツールは2026-12-23の公式調査に基づきcfを採用し、[cloudflare-tooling.md](./cloudflare-tooling.md) に根拠を記載する。
 
 ## 1. 実装する構成
 
@@ -21,7 +21,7 @@
 
 ### 作業
 
-1. TypeScript、Hono JSX、Tailwind CSS、Wrangler、Drizzle、Vitestの最小構成を用意する。
+1. TypeScript、Hono JSX、Tailwind CSS、Cloudflare CLI（cf）・Cloudflare Vite plugin 2系・Vite+、Drizzle、Vitestの最小構成を用意する。
 2. 実装時点の公式ドキュメントで互換性を確認し、採用バージョンとlockfileを固定する。
 3. `articles` の10カラム・制約・4本のインデックスをDrizzleで定義し、マイグレーションを生成する。
 4. ローカルD1に適用し、テスト用メタデータを使って読み書きを確認する。
