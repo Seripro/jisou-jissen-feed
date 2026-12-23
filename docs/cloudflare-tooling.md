@@ -50,6 +50,8 @@ CLIの公開状態と推奨方針はCloudflareの正式公開案内を優先す�
 
 `cf` の公式サポート対象は最新のLTS各系列および最新のアクティブリリース。Bunでの設定読み込みはサポートされない。[動作要件](https://developers.cloudflare.com/cf/get-started/)
 
-今回の環境はNode.js v24.14.1。Honoガイドが記載するNode 24系の要件は `^24.22.0` であり、現在の環境はその範囲外。導入時は実際に採用するcfの `engines` と公式サポート対象を確認し、対応するNodeの版に揃える。既存のグローバルNodeは勝手に更新しない。
+今回の環境はNode.js v24.14.1。2026-12-23にnpmの実パッケージ情報を確認したところ、cf 1.3.0の `engines.node` は `>=22.19.0`、Vite+ 1.11.1は `^22.18.0 || ^24.11.0 || >=26.0.0`。現在のNodeは両方を満たしており、更新は不要。先のHonoガイドの数値から更新が必要と判断した記述は訂正する。グローバルNodeは変更しない。
 
-現時点ではnpmレジストリへのアクセスがサンドボックス内で失敗し、先のWrangler導入コマンドはユーザーにより拒否されたため、依存パッケージは未導入。cfの実パッケージのバージョン・engines確認、lockfile作成、ローカル起動・型検査・ビルドはこれから行う。この調査結果を動作確認済みの実装とは扱わない。
+採用する直接依存はcf 1.3.0、Cloudflare Vite plugin 2.2.3、Vite+ 1.11.1、Hono 5.0.5、TypeScript 7.1.2。ViteはVite+が実際に依存する `@voidzero-dev/vite-plus-core` 8.4.4001へaliasとoverridesで統一する。プロジェクト内の依存・lockfileで再現性を確保する。
+
+同日、上記の依存を導入し、Node.js v24.14.1で `npm run typecheck` と `npm run build` の成功を確認。`npm run dev` で起動したworkerd上で `/` が日本語のSSR HTMLとHTTP 200、未定義パスがHTTP 404を返した。外部リソース作成・デプロイは行っていない。
