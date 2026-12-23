@@ -4,7 +4,7 @@
 
 更新：Cloudflare CronからGitHub Actionsを起動し、Actionsで同期する構成を採用。D1は記事テーブルのみとする。差分の混在ページ継続案・削除の単一記事取得は不採用。
 
-状態：主要要件・設計方針・実装順序を確認済み。実装計画は [implementation-plan.md](./implementation-plan.md) に整理。SSR開発基盤、DBスキーマ・初回マイグレーション、Qiitaの1ページ取得・データ検証を実装済み。画面とDBの接続・同期のページ走査とDB保存・記事一覧は後続の小さな差分で実装する。
+状態：主要要件・設計方針・実装順序を確認済み。実装計画は [implementation-plan.md](./implementation-plan.md) に整理。SSR開発基盤、DBスキーマ・初回マイグレーション、Qiitaの1ページ取得・データ検証、条件付きUPSERTのSQL生成を実装済み。画面とDBの接続・D1 REST APIへの保存・同期のページ走査・記事一覧は後続の小さな差分で実装する。
 
 ## 1. この文書の扱い
 
@@ -238,7 +238,7 @@ ActionsからD1へはCloudflare公式REST APIを利用する。Drizzleはスキ�
 
 変更比較は主キー以外の9列、すなわち `title`、`url`、`organization`、`author_id`、`author_name`、`author_avatar_url`、`tags`、`likes_count`、`created_at`。各列の相違をORで判定し、無変更なら書き込まない。LGTM減少やプロフィール変更も反映する。タグの順序変更も表示内容の変更として扱う。
 
-登録／更新を振り分けるための全記事SELECTは行わない。Drizzleの `onConflictDoUpdate`・`setWhere` を利用し、不要な汎用化は追加しない。[Drizzle UPSERT](https://orm.drizzle.team/docs/guides/upsert)
+登録／更新を振り分けるための全記事SELECTは行わない。D1 REST APIへSQL・バインド値を渡せるよう、DB接続を必要としないDrizzleのSQLテンプレートで `ON CONFLICT DO UPDATE ... WHERE` を生成する。比較・更新対象はスキーマから主キーを除いた9列とし、不要な汎用化は追加しない。[Drizzle UPSERT](https://orm.drizzle.team/docs/guides/upsert)、[SQLとバインド値の生成](https://orm.drizzle.team/docs/sql)
 
 ### 8.1 D1への送信単位
 
