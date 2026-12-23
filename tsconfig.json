@@ -12,5 +12,5 @@
     "allowImportingTsExtensions": true,
     "types": []
   },
-  "include": ["src", "cloudflare.config.ts", "vite.config.ts", ".cloudflare/types"]
+  "include": ["src", "tests", "cloudflare.config.ts", "vite.config.ts", "drizzle.config.ts", ".cloudflare/types"]
 }
