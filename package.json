@@ -1,0 +1,26 @@
+{
+  "name": "jisou-jissen-feed",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev --host 127.0.0.1 --port 8787",
+    "typecheck": "cf workers types && tsc --noEmit",
+    "build": "cf build"
+  },
+  "dependencies": {
+    "hono": "5.0.5"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.2.3",
+    "cf": "1.3.0",
+    "typescript": "7.1.2",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
+    "vite-plus": "1.11.1"
+  },
+  "overrides": {
+    "vite": "$vite"
+  },
+  "engines": {
+    "node": "^22.19.0 || ^24.11.0 || >=26.0.0"
+  }
+}
