@@ -125,3 +125,16 @@ API・登録済み確認・保存の失敗は呼び出し側に返します。Qi
 `src/sync/run.ts` の `runSync(mode, config, qiitaToken)` は、`mode=delta` / `full` に応じてJISOU→JISSENの順に同期します。一方が失敗しても、もう一方を処理します。両方成功した場合はOrganization付きの結果一覧を返し、いずれか失敗した場合は最後に `AggregateError` を投げます。メッセージに失敗したOrganizationを、`errors` にそれぞれの例外を保持します。不正なモードでは同期を開始しません。
 
 これは1回の呼び出し内部の順序制御です。別ジョブ間の排他は後続のActions concurrencyで行います。コマンドの失敗終了・安全なログ出力も後続の差分で実装します。集約した例外をそのままログへ出す用途には使いません。テストでは同期関数をモックし、モード選択・逐次実行・一方と両方の失敗を検証します。
+
+## 同期コマンド用の設定検証
+
+`src/sync/config.ts` の `parseSyncConfig(args, env)` は、コマンドの引数・環境変数を検証し、`mode`・D1接続設定 `d1`・`qiitaToken` を返します。引数は `delta` または `full` の1つを明示し、省略や余分な引数はエラーにします。同期処理やAPI通信は実行しません。`process.env` の読み込みとコマンド起動への接続は後続の差分です。
+
+| 環境変数 | 内容 | Actionsでの保管先（予定） |
+| --- | --- | --- |
+| `CLOUDFLARE_ACCOUNT_ID` | D1のあるアカウントID | Variables |
+| `CLOUDFLARE_D1_DATABASE_ID` | 対象D1のデータベースID | Variables |
+| `CLOUDFLARE_API_TOKEN` | D1を読み書きするAPIトークン | Secrets |
+| `QIITA_TOKEN` | Qiita APIトークン | Secrets |
+
+すべて必須です。前後の空白を除き、アカウントID・DB IDの形式を確認します。エラーには設定名のみを含め、入力値は含めません。トークンの有効性・権限・対象DBの存在は実API接続時に確認する事項です。テストにはダミー値を使い、実環境のトークンは読み込みません。
