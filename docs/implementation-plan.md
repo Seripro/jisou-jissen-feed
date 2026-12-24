@@ -143,3 +143,5 @@ SSR開発基盤、DBスキーマ、Qiitaの1ページ取得・データ検証、
 1 Organization分の差分同期を追加した。必要ページをすべて取得した後にUPSERTし、取得・登録済み確認の失敗時は保存しない。混在ページで終了する条件、重複IDの保存、ページ上限・保存失敗をモックテストで検証する。全件同期、再試行、両Organizationの実行制御は未実装。
 
 全件同期の準備として、開始時点の保存済み記事IDをOrganization条件で全件取得する `listStoredArticleIds` を追加した。ID列だけ取得し、書き込みは行わない。全件同期のページ走査・削除対象計算・削除処理との接続は後続の差分とする。
+
+削除用SQLを生成する `buildArticleDeletes` を追加した。OrganizationとIDの両方を条件にし、最大90 ID＋Organizationの91バインドに分割する。SQLiteで対象外記事の保持・Organization移動・再実行を検証する。削除対象の選定・全件同期との接続・実D1への削除は未実施。
