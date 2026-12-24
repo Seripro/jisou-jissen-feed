@@ -10,23 +10,40 @@ async function fetchFullPage(
   page: number,
   token: string,
 ) {
-  const result = await fetchArticlesPage(organization, page, token);
-  const count = result.articles.length;
-  const total = result.totalCount;
-  if (total !== null && total > 10_000)
-    throw new Error("Qiita pagination limit reached");
-  const hasNext = /;\s*rel="[^"]*\bnext\b[^"]*"/i.test(result.link ?? "");
-  if (
-    (count < 100 && hasNext) ||
-    (total !== null &&
-      count !== Math.min(100, Math.max(0, total - (page - 1) * 100))) ||
-    (total !== null && result.link !== null && hasNext !== total > page * 100)
-  )
-    throw new QiitaApiError("response");
-  return {
-    articles: result.articles,
-    isLastPage: total !== null && total <= page * 100 && !hasNext,
-  };
+  const delays = [1_000, 5_000, 15_000];
+  for (let attempt = 0; ; attempt++) {
+    // 通信・記事データのエラーはクライアントに任せ、ここでは捕捉しない。
+    const result = await fetchArticlesPage(organization, page, token);
+    const count = result.articles.length;
+    const total = result.totalCount;
+    if (total !== null && total > 10_000)
+      throw new Error("Qiita pagination limit reached");
+    const hasNext = /;\s*rel="[^"]*\bnext\b[^"]*"/i.test(result.link ?? "");
+    const inconsistent =
+      (count < 100 && hasNext) ||
+      (total !== null &&
+        count !== Math.min(100, Math.max(0, total - (page - 1) * 100))) ||
+      (total !== null &&
+        result.link !== null &&
+        hasNext !== total > page * 100);
+    if (!inconsistent)
+      return {
+        articles: result.articles,
+        isLastPage: total !== null && total <= page * 100 && !hasNext,
+      };
+    if (attempt >= delays.length) throw new QiitaApiError("response");
+    const waitMs = delays[attempt]!;
+    console.info(
+      JSON.stringify({
+        event: "qiita_pagination_retry",
+        organization,
+        page,
+        retryAttempt: attempt + 1,
+        waitMs,
+      }),
+    );
+    await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+  }
 }
 
 // 1 Organization分。全取得→全保存→削除の順を崩さない。

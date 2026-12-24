@@ -1,8 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { executeD1Batch } from "../src/db/client";
 import { listStoredArticleIds } from "../src/db/existing-ids";
 import type { Article } from "../src/qiita/article";
-import { fetchArticlesPage } from "../src/qiita/client";
+import { fetchArticlesPage, QiitaApiError } from "../src/qiita/client";
 import { syncFull } from "../src/sync/full";
 
 vi.mock("../src/db/client", () => ({ executeD1Batch: vi.fn() }));
@@ -42,8 +49,14 @@ const next = '<https://qiita.com/api/v2/items?page=2>; rel="next"';
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.useFakeTimers();
+  vi.spyOn(console, "info").mockImplementation(() => {});
   stored.mockResolvedValue(new Set());
   execute.mockResolvedValue([]);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("1 Organizationの全件同期", () => {
@@ -168,42 +181,133 @@ describe("1 Organizationの全件同期", () => {
     page(hundred, 101, '<https://qiita.com/api/v2/items?page=1>; rel="first"'),
   ])("総件数・Linkと矛盾する応答では保存・削除しない", async (response) => {
     fetchPage.mockResolvedValue(response);
-    await expect(syncFull(config, "jisou", "token")).rejects.toMatchObject({
+    const pending = syncFull(config, "jisou", "token").catch(
+      (error: unknown) => error,
+    );
+    await vi.runAllTimersAsync();
+    expect(await pending).toMatchObject({
       kind: "response",
     });
+    expect(fetchPage).toHaveBeenCalledTimes(4);
     expect(execute).not.toHaveBeenCalled();
   });
 
   it("先頭再取得時の矛盾も保存・削除前に検出する", async () => {
     fetchPage
       .mockResolvedValueOnce(page([article("one")], 1))
-      .mockResolvedValueOnce(page([], 1));
-    await expect(syncFull(config, "jisou", "token")).rejects.toMatchObject({
+      .mockResolvedValue(page([], 1));
+    const pending = syncFull(config, "jisou", "token").catch(
+      (error: unknown) => error,
+    );
+    await vi.runAllTimersAsync();
+    expect(await pending).toMatchObject({
       kind: "response",
     });
+    expect(fetchPage).toHaveBeenCalledTimes(5);
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("矛盾が再取得で解消したら進み、矛盾した応答の記事は保存しない", async () => {
+    fetchPage
+      .mockResolvedValueOnce(page([article("discard")], 2))
+      .mockResolvedValue(page([article("valid")], 1));
+    const pending = syncFull(config, "jisou", "token");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(execute).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pending).toMatchObject({ pages: 1, articleCount: 1 });
+    expect(fetchPage.mock.calls.map(([, number]) => number)).toEqual([1, 1, 1]);
+    expect(execute.mock.calls[0]![1][0]!.params[0]).toBe("valid");
+    expect(console.info).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        event: "qiita_pagination_retry",
+        organization: "jisou",
+        page: 1,
+        retryAttempt: 1,
+        waitMs: 1_000,
+      }),
+    );
+  });
+
+  it("矛盾が続く場合は1秒・5秒・15秒待ち、4回の取得で終了する", async () => {
+    fetchPage.mockResolvedValue(page([], 1));
+    const pending = syncFull(config, "jisou", "token").catch(
+      (error: unknown) => error,
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    for (const [index, delay] of [1_000, 5_000, 15_000].entries()) {
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(fetchPage).toHaveBeenCalledTimes(index + 1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchPage).toHaveBeenCalledTimes(index + 2);
+    }
+    expect(await pending).toMatchObject({ kind: "response" });
+    expect(execute).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(
+      vi
+        .mocked(console.info)
+        .mock.calls.map(([line]) => JSON.parse(String(line))),
+    ).toEqual(
+      [1_000, 5_000, 15_000].map((waitMs, index) => ({
+        event: "qiita_pagination_retry",
+        organization: "jisou",
+        page: 1,
+        retryAttempt: index + 1,
+        waitMs,
+      })),
+    );
+  });
+
+  it("記事データ不正やHTTPエラーをページ情報の矛盾として再試行しない", async () => {
+    for (const failure of [
+      new QiitaApiError("response"),
+      new QiitaApiError("http", 401),
+    ]) {
+      fetchPage.mockClear();
+      fetchPage.mockRejectedValue(failure);
+      await expect(syncFull(config, "jisou", "token")).rejects.toBe(failure);
+      expect(fetchPage).toHaveBeenCalledTimes(1);
+      expect(execute).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    }
   });
 
   it.each([null, '<https://qiita.com/api/v2/items?page=99>; rel="prev"'])(
     "ちょうど10,000件でnextがなければ先頭再取得・保存・削除まで進む（Link=%s）",
     async (lastLink) => {
       stored.mockResolvedValue(new Set(["id-0", "removed"]));
-      fetchPage.mockImplementation(async (_org, number) => page(
-        Array.from({ length: 100 }, (_, i) => article(`id-${(number - 1) * 100 + i}`)),
-        10_000,
-        number === 100 ? lastLink : next,
-      ));
+      fetchPage.mockImplementation(async (_org, number) =>
+        page(
+          Array.from({ length: 100 }, (_, i) =>
+            article(`id-${(number - 1) * 100 + i}`),
+          ),
+          10_000,
+          number === 100 ? lastLink : next,
+        ),
+      );
       expect(await syncFull(config, "jisou", "token")).toMatchObject({
-        pages: 100, articleCount: 10_000, deleteTargetCount: 1,
+        pages: 100,
+        articleCount: 10_000,
+        deleteTargetCount: 1,
       });
       expect(fetchPage).toHaveBeenCalledTimes(101);
-      expect(fetchPage.mock.calls.map(([, number]) => number))
-        .toEqual([...Array.from({ length: 100 }, (_, i) => i + 1), 1]);
+      expect(fetchPage.mock.calls.map(([, number]) => number)).toEqual([
+        ...Array.from({ length: 100 }, (_, i) => i + 1),
+        1,
+      ]);
       expect(execute).toHaveBeenCalledTimes(2);
       const upserts = execute.mock.calls[0]![1];
-      expect(upserts.flatMap(({ params }) => params).filter((_, i) => i % 10 === 0))
-        .toEqual(Array.from({ length: 10_000 }, (_, i) => `id-${i}`));
-      expect(execute.mock.calls[1]![1][0]!.params).toEqual(["jisou", "removed"]);
+      expect(
+        upserts.flatMap(({ params }) => params).filter((_, i) => i % 10 === 0),
+      ).toEqual(Array.from({ length: 10_000 }, (_, i) => `id-${i}`));
+      expect(execute.mock.calls[1]![1][0]!.params).toEqual([
+        "jisou",
+        "removed",
+      ]);
     },
   );
 
@@ -221,8 +325,12 @@ describe("1 Organizationの全件同期", () => {
 
   it("100ページ目の総件数10,000とnextが矛盾する場合は保存・削除しない", async () => {
     fetchPage.mockResolvedValue(page(hundred, 10_000, next));
-    await expect(syncFull(config, "jisou", "token")).rejects.toMatchObject({ kind: "response" });
-    expect(fetchPage).toHaveBeenCalledTimes(100);
+    const pending = syncFull(config, "jisou", "token").catch(
+      (error: unknown) => error,
+    );
+    await vi.runAllTimersAsync();
+    expect(await pending).toMatchObject({ kind: "response" });
+    expect(fetchPage).toHaveBeenCalledTimes(103);
     expect(execute).not.toHaveBeenCalled();
   });
 
