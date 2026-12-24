@@ -4,7 +4,7 @@
 
 更新：Cloudflare CronからGitHub Actionsを起動し、Actionsで同期する構成を採用。D1は記事テーブルのみとする。差分の混在ページ継続案・削除の単一記事取得は不採用。
 
-状態：主要要件・設計方針・実装順序を確認済み。実装計画は [implementation-plan.md](./implementation-plan.md) に整理。SSR開発基盤、DBスキーマ・初回マイグレーション、Qiitaの1ページ取得・データ検証、条件付きUPSERTのSQL生成とD1 REST APIへの送信・応答検証を実装済み。実D1との接続確認、画面とDBの接続・同期の組み立てとページ走査・記事一覧は後続の小さな差分で実装する。
+状態：主要要件・設計方針・実装順序を確認済み。実装計画は [implementation-plan.md](./implementation-plan.md) に整理。SSR開発基盤、DBスキーマ・初回マイグレーション、Qiitaの1ページ取得・データ検証、条件付きUPSERTのSQL生成とD1 REST APIへの送信・応答検証、差分同期用の登録済みID確認を実装済み。実D1との接続確認、画面とDBの接続・同期の組み立てとページ走査・記事一覧は後続の小さな差分で実装する。
 
 ## 1. この文書の扱い
 

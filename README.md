@@ -81,3 +81,9 @@ HTTP 200だけでなくAPI全体・各SQLの成功と結果数を検証し、取
 - [実装計画](docs/implementation-plan.md)
 - [Cloudflare開発ツールの選定](docs/cloudflare-tooling.md)
 - [設計判断メモ](memo.md)
+
+## 登録済み記事IDの確認
+
+`src/db/existing-ids.ts` の `findExistingArticleIds(config, organization, ids)` は、指定したIDのうち同じOrganizationでD1に登録済みのものを `Set<string>` で返します。差分同期の次ページ判定に使う処理で、記事の登録・更新は行いません。
+
+重複IDを除いて最大90 ID＋Organizationの91バインドずつ問い合わせます。IDが空配列なら通信せず、D1通信失敗・不正な応答は例外にし、未登録と誤判定しません。生成SQLの絞り込み・分割はSQLiteとモック通信で検証しています。ページ取得・判定・保存の組み立てはまだ行っていません。

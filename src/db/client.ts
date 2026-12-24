@@ -1,4 +1,4 @@
-type D1Config = { accountId: string; databaseId: string; token: string };
+export type D1Config = { accountId: string; databaseId: string; token: string };
 type Statement = { sql: string; params: readonly unknown[] };
 type D1Result = {
   results: Record<string, unknown>[];
