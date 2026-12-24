@@ -127,10 +127,12 @@ describe("Qiita一覧APIの1ページ取得", () => {
   const fetchMock = vi.fn<typeof fetch>();
 
   beforeEach(() => {
+    vi.useFakeTimers();
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -199,21 +201,27 @@ describe("Qiita一覧APIの1ページ取得", () => {
           headers: { "Retry-After": "60" },
         }),
       );
-      const error = await fetchArticlesPage("jisou", 1, "dummy-token").catch(
+      const pending = fetchArticlesPage("jisou", 1, "dummy-token").catch(
         (error: unknown) => error,
       );
+      await vi.runAllTimersAsync();
+      const error = await pending;
       expect(error).toBeInstanceOf(QiitaApiError);
       expect(error).toMatchObject({ kind: "http", status, retryAfter: "60" });
       expect(String(error)).not.toContain("dummy-token");
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledTimes(
+        status === 429 || status >= 500 ? 4 : 1,
+      );
     },
   );
 
   it("通信失敗を分類し、元の例外の秘密情報を引き継がない", async () => {
     fetchMock.mockRejectedValue(new Error("dummy-token"));
-    const error = await fetchArticlesPage("jisou", 1, "dummy-token").catch(
+    const pending = fetchArticlesPage("jisou", 1, "dummy-token").catch(
       (error: unknown) => error,
     );
+    await vi.runAllTimersAsync();
+    const error = await pending;
     expect(error).toMatchObject({ kind: "network" });
     expect(String(error)).not.toContain("dummy-token");
   });

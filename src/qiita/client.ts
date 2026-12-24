@@ -15,6 +15,42 @@ export async function fetchArticlesPage(
   organization: Organization,
   page: number,
   token: string,
+) {
+  const delays = [1_000, 5_000, 15_000];
+  const deadline = Date.now() + 30 * 60_000;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetchArticlesPageOnce(organization, page, token);
+    } catch (error) {
+      if (!(error instanceof QiitaApiError)) throw error;
+      const temporary =
+        error.kind === "network" ||
+        (error.kind === "http" &&
+          error.status !== null &&
+          (error.status === 429 ||
+            (error.status >= 500 && error.status <= 599)));
+      if (!temporary || attempt >= delays.length) throw error;
+
+      let delay = delays[attempt]!;
+      if (error.kind === "http" && error.retryAfter !== null) {
+        const value = error.retryAfter.trim();
+        const specified = /^\d+$/.test(value)
+          ? Number(value) * 1_000
+          : Date.parse(value) - Date.now();
+        if (!Number.isNaN(specified)) delay = Math.max(delay, specified);
+      }
+      // この取得の30分枠に次のリクエストまで収まらなければ失敗する。
+      // ジョブ全体の30分制限はworkflow側で設定する。
+      if (Date.now() + delay + 30_000 >= deadline) throw error;
+      await new Promise<void>((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
+async function fetchArticlesPageOnce(
+  organization: Organization,
+  page: number,
+  token: string,
 ): Promise<{
   articles: Article[];
   totalCount: number | null;
