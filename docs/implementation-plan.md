@@ -2,7 +2,7 @@
 
 作成日：2026-12-23
 
-状態：DBスキーマ、記事同期・再試行・ログ・手動同期コマンドと、記事一覧SSR・絞り込み・ソート・ページ送り・Tailwind・空状態／エラー表示を実装済み。ローカルD1で全9条件・18ページの結合確認済み。ブラウザでの目視・操作確認、Cron／workflow／CI、実API・実D1接続、負荷計測・デプロイは未実施または未実装。
+状態：DBスキーマ、記事同期・再試行・ログ・手動同期コマンドと、記事一覧SSR・絞り込み・ソート・ページ送り・Tailwind・空状態／エラー表示を実装済み。専用実D1へ初回全件同期で2,952件を保存し、全件再同期・差分同期の書き込み0件、remote SSRの全9条件・24ページを確認済み。ブラウザでの目視・操作確認、Cron／workflow／CI、継続運用の負荷計測・デプロイは未実施。
 
 仕様の正本は [specification.md](./specification.md)。判断の理由は [memo.md](../memo.md) を参照する。開発ツールは2026-12-23の公式調査に基づきcfを採用し、[cloudflare-tooling.md](./cloudflare-tooling.md) に根拠を記載する。
 
@@ -171,3 +171,7 @@ Qiitaのページ取得・再試行・最終失敗ログを追加した。Organi
 第3段階の一覧DB取得を追加した。D1 bindingとDrizzleで同じ条件のCOUNT・20記事取得を1 batchにまとめる。全9条件のソートと全ページ、0件・最終ページ超過・同数時の順序・JSON変換をSQLiteで検証し、EXPLAIN QUERY PLANで既存4索引の利用と一時ソート不要を確認した。詳細は [article-list-query-plan.md](./article-list-query-plan.md)。画面・ルート接続、実D1との結合確認、負荷計測は後続の差分。
 
 SSR画面・GETフォーム・ページ送り・空状態・503・302・Tailwindを1つの機能単位として追加した。設定に開発用D1 bindingを追加し、ローカルD1で45件のテスト記事と全9条件・18ページを確認した。テスト記事は削除済み。詳細は [ssr-verification.md](./ssr-verification.md)。ブラウザ接続が使えないため目視・キーボード・画像失敗時の確認は未完了。
+
+実接続の準備として専用D1を作成し、マイグレーションを適用した。Qiita認証とOrganization条件、実D1の0件・4索引・remote SSR読み取りを確認した。`.env.local` の実行時読み込みとremote開発モードを追加した。初回全件同期はCloudflareの同期用トークン設定待ち。詳細は [initial-sync.md](./initial-sync.md)。
+
+共用Cloudflare APIトークンの設定後、初回全件同期でJISOU 2,929件・JISSEN 23件を保存した。全件再同期・差分同期も成功し、変更なしでは書き込み0件となった。実D1に対するremote SSRは全9条件・24ページで順序と件数を確認した。同期時間とD1行消費量は [initial-sync.md](./initial-sync.md) に記録した。

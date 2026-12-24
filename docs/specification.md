@@ -4,7 +4,7 @@
 
 更新：Cloudflare CronからGitHub Actionsを起動し、Actionsで同期する構成を採用。D1は記事テーブルのみとする。差分の混在ページ継続案・削除の単一記事取得は不採用。
 
-状態：主要設計と実装順序を確認済み。DBスキーマ、同期処理・手動コマンドと記事一覧SSRを実装し、ローカルD1で全9条件・18ページを確認済み。ブラウザ目視・操作確認、Cron／GitHub Actions／CI、実API・実D1接続・負荷計測は残っている。外部リソース作成・デプロイは未実施。詳細は [implementation-plan.md](./implementation-plan.md)、画面の検証範囲は [ssr-verification.md](./ssr-verification.md) を参照。
+状態：主要設計と実装順序を確認済み。DBスキーマ、同期処理・手動コマンドと記事一覧SSRを実装済み。専用実D1へ2,952件の初回全件同期、無変更の全件再同期・差分同期、remote SSRの全9条件・24ページを確認した。ブラウザ目視・操作確認、Cron／GitHub Actions／CI、継続運用の負荷計測・アプリのデプロイは未実施。詳細は [implementation-plan.md](./implementation-plan.md)、実同期結果は [initial-sync.md](./initial-sync.md)、画面の検証範囲は [ssr-verification.md](./ssr-verification.md) を参照。
 
 ## 1. この文書の扱い
 
@@ -97,7 +97,7 @@ JISOUとJISSENのQiita Organizationに現在紐付いている公開記事を一
 | JISOU | 2,921件、100件単位で30ページ、最終21件 | 10件で約217KB、100件で約2.76MB |
 | JISSEN | 23件、2ページ目は空 | 23件で約1.12MB |
 
-HTTP 200、Organization絞り込み、投稿日降順、100件単位、ページ送り、JISOUの1・2ページのID重複なし、必要なメタデータ取得は検証済み。全件ダウンロード、全ページの整合性、Cloudflare上のCPU・D1使用量は未検証。
+HTTP 200、Organization絞り込み、投稿日降順、100件単位、ページ送り、JISOUの1・2ページのID重複なし、必要なメタデータ取得は検証済み。これは2026-12-22時点の記録。2026-12-24には全件取得・実D1同期と同期の行消費を確認した（[initial-sync.md](./initial-sync.md)）。Workers CPU・継続運用の負荷は未計測。
 
 本文を含むAPIレスポンスは一時的に受信・パースするが、本文はDB、ログ、ファイル、キャッシュに保存せず、画面にも出さない。非公式API、スクレイピング、RSSは使わない。[Qiita APIの利用案内](https://help.qiita.com/ja/articles/qiita-api)
 
@@ -409,4 +409,4 @@ Vitestは同期ロジックの単体テストと、Workers向けの公式統合�
 | 実装順序 | 2026-12-23確認済み：開発環境・DB → 記事同期 → SSR一覧 → Cron・Actions起動 → CI・実測・運用。詳細は実装計画を参照 |
 | 要実測 | Actions実行時間・滞留、D1行消費と接続、SSR・起動処理のWorkers CPU |
 
-主要な仕様確認と実装計画の整理は完了し、ユーザー指示により小さな差分で実装を開始。リポジトリ公開可否・接続先・Secret設定などの運用準備と性能実測は別途必要。外部リソース作成・デプロイは未実施。
+主要な仕様確認と実装計画の整理は完了し、ユーザー指示により小さな差分で実装を開始。リポジトリ公開可否・接続先・Secret設定などの運用準備と性能実測は別途必要。専用D1の作成・初回同期は実施済み。アプリのデプロイは未実施。

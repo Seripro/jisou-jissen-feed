@@ -2,7 +2,7 @@
 
 JISOU・JISSENのQiita記事をまとめて閲覧するWebアプリです。
 
-記事一覧のSSR画面、D1スキーマ・マイグレーション、Qiita取得・差分／全件同期、手動同期コマンドを実装しています。Cron・GitHub Actions・CI・本番接続・負荷計測は後続の差分です。
+記事一覧のSSR画面、D1スキーマ・マイグレーション、Qiita取得・差分／全件同期、手動同期コマンドを実装しています。実D1への初回全件同期で2,952件を保存し、無変更の再同期・差分同期と、remoteモードのSSRを全9条件・24ページで確認しています。Cron・GitHub Actions・CI・継続運用の負荷計測は後続の差分です。
 
 ## ローカル開発
 
@@ -76,7 +76,7 @@ REST APIの文字列配列形式に合わせて数値のバインドも文字列
 
 HTTP 200だけでなくAPI全体・各SQLの成功と結果数を検証し、取得結果と変更件数・読み書き行数をSQLごとに返します。省略された行数は0と決めつけません。失敗時は `D1ApiError` を投げ、後続の送信を止めます。既に確定した先行リクエストは巻き戻しません。
 
-30秒のタイムアウトを設定しています。通信失敗・タイムアウト・HTTP 429・5xxは、失敗した送信分（最大10 SQL）だけを初回に加えて最大3回再試行します。成功済みの送信分は再送しません。待機は1秒・5秒・15秒で、Retry-Afterの秒数・日時指定が長ければそちらを使います。1送信分の開始から30分枠に待機＋次のリクエストの30秒枠が収まらない場合は失敗します。環境変数の読み込み・ジョブ全体の30分制限は後続の差分です。テストはfetchをモックしており、実D1への接続・書き込みはまだ確認していません。
+30秒のタイムアウトを設定しています。通信失敗・タイムアウト・HTTP 429・5xxは、失敗した送信分（最大10 SQL）だけを初回に加えて最大3回再試行します。成功済みの送信分は再送しません。待機は1秒・5秒・15秒で、Retry-Afterの秒数・日時指定が長ければそちらを使います。1送信分の開始から30分枠に待機＋次のリクエストの30秒枠が収まらない場合は失敗します。環境変数は同期コマンドの実行時に読み込みます。ジョブ全体の30分制限は後続のworkflowで設定します。テストはfetchをモックし、実D1への接続・書き込みは別途手動同期で確認済みです。
 
 HTTP 200内のAPI・SQLエラー、不正な成功応答、401・403などの429以外の4xxは再試行しません。公式に記載された日次読み書き無料枠超過のメッセージを検出した場合は、HTTPステータスにかかわらず `D1ApiError` の `kind=quota` として失敗します。生の本文・メッセージはエラーやログに引き継ぎません。[D1公式エラー一覧](https://developers.cloudflare.com/d1/observability/debug-d1/)
 
@@ -149,7 +149,7 @@ npm run sync -- delta
 npm run sync -- full
 ```
 
-既存の [Vite+ Pack](https://viteplus.dev/guide/pack) で同期コードを `dist/sync/cli.mjs` にビルドしてからNode.jsで実行します。追加の依存パッケージは使いません。`--no-config` でWorker用のVite設定を読み込まず、Node向けにビルドします。環境変数は実行時に読み、ビルド成果物にトークンを埋め込みません。
+既存の [Vite+ Pack](https://viteplus.dev/guide/pack) で同期コードを `dist/sync/cli.mjs` にビルドしてからNode.jsで実行します。追加の依存パッケージは使いません。`--no-config` でWorker用のVite設定を読み込まず、Node向けにビルドします。環境変数は実行時に読み、ビルド成果物にトークンを埋め込みません。同期コマンドは `.env.local` があればNode.jsの `--env-file-if-exists` で読み込みます。既存の環境変数が優先されるため、ActionsではSecretsから同じ変数を渡せます。
 
 ビルドだけを行う場合は以下です。実APIへは接続しません。
 
@@ -159,7 +159,7 @@ npm run sync:build
 
 成功時は終了コード0、設定不備・同期失敗時は1です。JSON形式で `sync_started`・`sync_succeeded`・`sync_failed` を出力します。設定エラーは設定名、同期エラーはAPIの種別・エラー分類・HTTPステータスを出し、トークン・SQL・本文・生の例外は出しません。Organizationごとの開始・成功・失敗と件数も出力します。D1送信単位の行消費ログも出力します。Qiitaのページ取得・再試行・最終失敗もログに出力します。
 
-コマンドのテストは同期処理をモックします。ビルド済みコマンドについても、環境変数なしの設定エラーと、fetchをモックした両モードの成功・終了コードを確認済みです。実API・実D1との接続確認は未実施です。別ジョブ間の排他・ジョブ全体30分制限は後続のworkflowで設定します。手動実行と別の同期処理を同時に起動しない運用を前提にします。
+コマンドのテストは同期処理をモックします。ビルド済みコマンドについても、環境変数なしの設定エラーと、fetchをモックした両モードの成功・終了コードを確認済みです。実API・実D1との接続も手動の全件・差分同期で確認済みです。別ジョブ間の排他・ジョブ全体30分制限は後続のworkflowで設定します。手動実行と別の同期処理を同時に起動しない運用を前提にします。
 
 ## Organizationごとの同期ログ
 
@@ -214,7 +214,7 @@ QiitaクライアントはOrganizationとページ番号を付けて、次のJSO
 
 通常は `{ kind: 'page', articles, totalCount, totalPages, page }`、0件は1ページ目・総ページ数1・空配列を返します。記事があり要求ページが範囲外の場合は `{ kind: 'redirect', page: 最終ページ }` を返します。画面側で通常結果と移動指示を区別できるようにしています。極大の範囲外ページでもOFFSETがJavaScriptの安全な整数を超えないよう上限を設け、総件数で移動先を判定します。DB失敗は空一覧に置き換えず呼び出し側へ返します。
 
-テストではD1 bindingの境界だけを一時SQLiteに置き換え、DrizzleによるSQL生成・結果変換を含めて実行します。全9条件の全ページ、同数LGTM・同じ投稿日での順序、20件・40件ちょうど、0件・最終ページ超過・極大ページ・DB失敗を確認します。生成SQLの索引利用は [一覧クエリの確認結果](docs/article-list-query-plan.md) に記録しています。WorkersのDB binding設定・SSR画面への接続を実装し、ローカルD1で結合確認しています。Cloudflare上の実D1への接続・行消費量の計測はまだです。
+テストではD1 bindingの境界だけを一時SQLiteに置き換え、DrizzleによるSQL生成・結果変換を含めて実行します。全9条件の全ページ、同数LGTM・同じ投稿日での順序、20件・40件ちょうど、0件・最終ページ超過・極大ページ・DB失敗を確認します。生成SQLの索引利用は [一覧クエリの確認結果](docs/article-list-query-plan.md) に記録しています。WorkersのDB binding設定・SSR画面への接続を実装し、ローカルD1で結合確認しています。実D1への接続もremote SSRで確認済みです。同期の行消費量は計測済みで、閲覧時の行消費・Workers CPUの継続計測は後続です。
 
 ## SSR画面とローカルD1
 
@@ -224,6 +224,31 @@ Organizationは送信ボタン、ソートは選択＋「適用」のGETフォ�
 
 [Tailwind公式のVite導入方法](https://tailwindcss.com/docs/installation/using-vite) に従い、`tailwindcss` と `@tailwindcss/vite` を4.3.5に固定しています。モバイル1列・768px以上2列、長い文字列の折り返し、ラベル・フォーカス・現在ページの表示を実装しています。フロント用のJavaScriptは配信せず、CSSはビルド済みアセットとして読み込みます。開発時だけViteの `?direct` を使ってCSSとして配信します。[Cloudflare Viteの静的アセット](https://developers.cloudflare.com/workers/vite-plugin/reference/static-assets/)
 
-`cloudflare.config.ts` の `DB` bindingは `CLOUDFLARE_D1_DATABASE_ID` が未設定なら開発用ID `00000000-0000-4000-8000-000000000001` を使います。これは実DBの作成済みIDではありません。本番接続・デプロイ前には実DBのIDを設定してください。IDを環境変数で変更してローカル開発する場合は、マイグレーションにも同じIDと `--local` を指定します。ローカル開発ではremote bindingを有効にしていません。
+`cloudflare.config.ts` の `DB` bindingは `CLOUDFLARE_D1_DATABASE_ID` が未設定なら開発用ID `00000000-0000-4000-8000-000000000001` を使います。これは実DBの作成済みIDではありません。本番接続・デプロイ前には実DBのIDを設定してください。通常の `npm run dev` とテストでは従来の開発用IDを使い、ローカルDBを維持します。`npm run dev:remote` は実D1を読むための明示的な別モードです。
 
 [SSRの検証記録](docs/ssr-verification.md) にテストとローカルD1での確認範囲を記載しています。ブラウザ接続の問題によりデスクトップ・モバイルの目視、キーボード操作、画像取得失敗時の見え方は未確認です。テスト用にローカルへ登録した45記事は確認後に削除済みです。実Qiita・実D1への同期やデプロイは行っていません。
+
+## 実D1との接続・初回同期
+
+アプリ専用DB `jisou-jissen-feed-db` を作成し、`0000_articles.sql` を適用済みです。実D1の `articles` と4本のインデックス、remote binding経由のSSR読み取りを確認しています。初回全件同期でJISOU 2,929件・JISSEN 23件を保存済みです。全件再同期・差分同期では書き込み0件となり、実データのSSRを全9条件・24ページで確認しました。他アプリのDBは変更していません。作業記録は [initial-sync.md](docs/initial-sync.md) を参照してください。
+
+現在の作業環境では `.env.local` にアカウントID・DB IDを入力済みです。別環境では [.env.example](.env.example) を `.env.local` にコピーし、4項目を設定します。既存の `.env.local` は上書きしないでください。このファイルはGit管理対象外です。
+
+- `QIITA_TOKEN`：Qiitaの読み取り用トークン（`read_qiita`）。[Qiitaのアプリケーション設定](https://qiita.com/settings/applications)
+- `CLOUDFLARE_API_TOKEN`：記事同期・Workersデプロイ・運用で共用するトークン。対象アカウントに **D1 → Edit / Workers → Admin / Account Settings → Read** を付与します。[CloudflareのAPIトークン](https://dash.cloudflare.com/profile/api-tokens)
+
+2026-12-24ユーザー指定：管理を簡単にするため、Cloudflareトークンは同期・デプロイで共用し、必要な権限を最初からまとめて付けます。D1編集は記事同期、Workers Adminは初回Worker作成・デプロイ・Cron／Secret設定・ログ確認、Account Settings読み取りはCLIのアカウント設定確認に使います。現在のWorkersロールではEditorは既存Workerの更新用で、新規作成にはWorkers全体を対象とするAdminが必要です。Workers Scripts Edit・Workers Tail Readは旧権限なので、新しい案内ではWorkersロールを使います。[公式のWorkersロールと旧権限の対応](https://developers.cloudflare.com/workers/authorization/workers/) 通常CI（テスト・型検査・ビルド）にはトークンを渡しません。[公式の権限一覧](https://developers.cloudflare.com/fundamentals/api/reference/permissions/)、[公式のActionsデプロイ認証](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/)
+
+初回全件同期は実施済みです。別環境での初期同期や手動の再同期は以下で実行します。指定D1への登録・更新と、全取得・保存成功後の削除を実行します。
+
+```sh
+npm run sync -- full
+```
+
+実D1に保存した記事をローカルのSSRで確認する場合は、ログイン済みのcf CLIで以下を実行します。通常のローカルDBとはデータを共有しません。
+
+```sh
+npm run dev:remote
+```
+
+`cloudflare.config.ts` は `.env.local` からアカウントID・DB IDだけを設定に使い、トークンをWorkerのbindingへ渡しません。remoteモードは実DB IDがなければ停止します。Viteのremote bindingは実D1に接続するため、このモードでDBを変更するコードを動かせば実データに影響します。現在の閲覧WorkerのルートはSELECTだけです。[D1公式のremote binding](https://developers.cloudflare.com/d1/best-practices/local-development/#remote-bindings)

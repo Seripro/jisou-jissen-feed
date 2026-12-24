@@ -4,12 +4,13 @@
   "type": "module",
   "scripts": {
     "dev": "cf dev --host 127.0.0.1 --port 8787",
+    "dev:remote": "cf dev --mode remote --host 127.0.0.1 --port 8787",
     "typecheck": "cf workers types && tsc --noEmit",
     "build": "cf build",
     "db:generate": "drizzle-kit generate",
     "test": "vp test run",
     "sync:build": "vp pack src/sync/cli.ts --no-config --out-dir dist/sync --platform node --target node24",
-    "sync": "npm run sync:build && node dist/sync/cli.mjs"
+    "sync": "npm run sync:build && node --env-file-if-exists=.env.local dist/sync/cli.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",
