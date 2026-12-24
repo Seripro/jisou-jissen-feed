@@ -1,6 +1,9 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { findExistingArticleIds, listStoredArticleIds } from "../src/db/existing-ids";
+import {
+  findExistingArticleIds,
+  listStoredArticleIds,
+} from "../src/db/existing-ids";
 
 const config = {
   accountId: "0123456789abcdef0123456789abcdef",
@@ -8,13 +11,18 @@ const config = {
   token: "dummy-token",
 };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("全件同期の開始時に保存済みIDを取得", () => {
   it("対象Organizationの全IDだけ取得し、本文・記事情報を取得せずDBを変更しない", async () => {
     const db = new DatabaseSync(":memory:");
     try {
-      db.exec("CREATE TABLE articles (id TEXT PRIMARY KEY, organization TEXT NOT NULL)");
+      db.exec(
+        "CREATE TABLE articles (id TEXT PRIMARY KEY, organization TEXT NOT NULL)",
+      );
       const insert = db.prepare("INSERT INTO articles VALUES (?, ?)");
       const ids = Array.from({ length: 101 }, (_, i) => `id-${i}`);
       for (const id of ids) insert.run(id, "jisou");
@@ -27,45 +35,82 @@ describe("全件同期の開始時に保存済みIDを取得", () => {
         const query = batch[0]!;
         expect(query.params).toHaveLength(1);
         const rows = db.prepare(query.sql).all(...query.params);
-        expect(rows.every((row) => Object.keys(row).join() === "id")).toBe(true);
-        return new Response(JSON.stringify({
-          success: true, result: [{ success: true, results: rows }],
-        }));
+        expect(rows.every((row) => Object.keys(row).join() === "id")).toBe(
+          true,
+        );
+        return new Response(
+          JSON.stringify({
+            success: true,
+            result: [{ success: true, results: rows }],
+          }),
+        );
       });
       vi.stubGlobal("fetch", fetchMock);
       expect(await listStoredArticleIds(config, "jisou")).toEqual(new Set(ids));
-      expect(await listStoredArticleIds(config, "jissen")).toEqual(new Set(["other"]));
+      expect(await listStoredArticleIds(config, "jissen")).toEqual(
+        new Set(["other"]),
+      );
       expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(db.prepare("SELECT COUNT(*) AS count FROM articles").get()?.count).toBe(102);
+      expect(
+        db.prepare("SELECT COUNT(*) AS count FROM articles").get()?.count,
+      ).toBe(102);
     } finally {
       db.close();
     }
   });
 
   it("保存済み記事がなければ空の集合を返す", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      success: true, result: [{ success: true, results: [] }],
-    }))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: true,
+            result: [{ success: true, results: [] }],
+          }),
+        ),
+      ),
+    );
     expect(await listStoredArticleIds(config, "jisou")).toEqual(new Set());
   });
 
   it("不正Organizationでは通信しない", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    await expect(listStoredArticleIds(config, "other" as "jisou")).rejects.toThrow("Invalid organization");
+    await expect(
+      listStoredArticleIds(config, "other" as "jisou"),
+    ).rejects.toThrow("Invalid organization");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([{}, { id: null }, { id: 1 }, { id: " " }])("不正なID応答は失敗にする: %j", async (row) => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      success: true, result: [{ success: true, results: [row] }],
-    }))));
-    await expect(listStoredArticleIds(config, "jisou")).rejects.toMatchObject({ kind: "response" });
-  });
+  it.each([{}, { id: null }, { id: 1 }, { id: " " }])(
+    "不正なID応答は失敗にする: %j",
+    async (row) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response(
+            JSON.stringify({
+              success: true,
+              result: [{ success: true, results: [row] }],
+            }),
+          ),
+        ),
+      );
+      await expect(listStoredArticleIds(config, "jisou")).rejects.toMatchObject(
+        { kind: "response" },
+      );
+    },
+  );
 
   it("通信失敗を記事0件と扱わない", async () => {
+    vi.useFakeTimers();
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network")));
-    await expect(listStoredArticleIds(config, "jisou")).rejects.toMatchObject({ kind: "network" });
+    const pending = listStoredArticleIds(config, "jisou").catch(
+      (error: unknown) => error,
+    );
+    await vi.runAllTimersAsync();
+    expect(await pending).toMatchObject({ kind: "network" });
   });
 });
 
@@ -157,9 +202,12 @@ describe("差分同期の登録済みID確認", () => {
   );
 
   it("D1への通信が失敗した場合も未登録扱いにしない", async () => {
+    vi.useFakeTimers();
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network")));
-    await expect(
-      findExistingArticleIds(config, "jisou", ["id"]),
-    ).rejects.toMatchObject({ kind: "network" });
+    const pending = findExistingArticleIds(config, "jisou", ["id"]).catch(
+      (error: unknown) => error,
+    );
+    await vi.runAllTimersAsync();
+    expect(await pending).toMatchObject({ kind: "network" });
   });
 });

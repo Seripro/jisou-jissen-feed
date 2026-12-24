@@ -9,7 +9,7 @@ type D1Result = {
 
 export class D1ApiError extends Error {
   constructor(
-    readonly kind: "http" | "network" | "response" | "query",
+    readonly kind: "http" | "network" | "response" | "query" | "quota",
     readonly status: number | null = null,
     readonly retryAfter: string | null = null,
   ) {
@@ -30,7 +30,19 @@ function metric(value: unknown): number | undefined {
   return value;
 }
 
+// 公式の無料枠超過メッセージだけを識別し、生のエラー本文は引き継がない。
+function isQuotaError(value: unknown): boolean {
+  if (typeof value === "string")
+    return /exceeded D1's free tier daily row (read|write) limit/i.test(value);
+  if (Array.isArray(value)) return value.some(isQuotaError);
+  if (!isObject(value)) return false;
+  return [value.errors, value.error, value.message, value.result].some(
+    isQuotaError,
+  );
+}
+
 function parseResults(value: unknown, expectedCount: number): D1Result[] {
+  if (isQuotaError(value)) throw new D1ApiError("quota");
   if (!isObject(value)) throw new D1ApiError("response");
   if (value.errors !== undefined && !Array.isArray(value.errors))
     throw new D1ApiError("response");
@@ -97,38 +109,81 @@ export async function executeD1Batch(
   const url = `https://api.cloudflare.com/client/v4/accounts/${config.accountId}/d1/database/${config.databaseId}/query`;
   for (let offset = 0; offset < queries.length; offset += 10) {
     const batch = queries.slice(offset, offset + 10);
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        method: "POST",
-        redirect: "error",
-        signal: AbortSignal.timeout(30_000),
-        headers: {
-          Authorization: `Bearer ${config.token.trim()}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ batch }),
-      });
-    } catch {
-      throw new D1ApiError("network");
-    }
-    if (response.status !== 200) {
-      await response.body?.cancel().catch(() => {});
-      throw new D1ApiError(
-        "http",
-        response.status,
-        response.headers.get("Retry-After"),
-      );
-    }
-    let data: unknown;
-    try {
-      data = await response.json();
-    } catch (error) {
-      throw new D1ApiError(
-        error instanceof SyntaxError ? "response" : "network",
-      );
-    }
-    results.push(...parseResults(data, batch.length));
+    results.push(...(await queryWithRetry(url, config.token.trim(), batch)));
   }
   return results;
+}
+
+// 呼び出し側はSELECT・条件付きUPSERT・ID指定DELETEなど再実行可能なSQLを渡す。
+async function queryWithRetry(
+  url: string,
+  token: string,
+  batch: { sql: string; params: string[] }[],
+) {
+  const delays = [1_000, 5_000, 15_000];
+  const deadline = Date.now() + 30 * 60_000;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await queryOnce(url, token, batch);
+    } catch (error) {
+      if (!(error instanceof D1ApiError)) throw error;
+      const temporary =
+        error.kind === "network" ||
+        (error.kind === "http" &&
+          error.status !== null &&
+          (error.status === 429 ||
+            (error.status >= 500 && error.status <= 599)));
+      if (!temporary || attempt >= delays.length) throw error;
+      let delay = delays[attempt]!;
+      if (error.retryAfter !== null) {
+        const value = error.retryAfter.trim();
+        const specified = /^\d+$/.test(value)
+          ? Number(value) * 1_000
+          : Date.parse(value) - Date.now();
+        if (!Number.isNaN(specified)) delay = Math.max(delay, specified);
+      }
+      // 1送信分の待機上限。ジョブ全体の30分制限はworkflowで設定する。
+      if (Date.now() + delay + 30_000 >= deadline) throw error;
+      await new Promise<void>((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
+async function queryOnce(
+  url: string,
+  token: string,
+  batch: { sql: string; params: string[] }[],
+) {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(30_000),
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ batch }),
+    });
+  } catch {
+    throw new D1ApiError("network");
+  }
+  if (response.status !== 200) {
+    const errorData: unknown = await response.json().catch(() => null);
+    await response.body?.cancel().catch(() => {});
+    if (isQuotaError(errorData)) throw new D1ApiError("quota", response.status);
+    throw new D1ApiError(
+      "http",
+      response.status,
+      response.headers.get("Retry-After"),
+    );
+  }
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch (error) {
+    throw new D1ApiError(error instanceof SyntaxError ? "response" : "network");
+  }
+  return parseResults(data, batch.length);
 }

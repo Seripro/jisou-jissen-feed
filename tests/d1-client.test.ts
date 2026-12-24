@@ -35,10 +35,12 @@ const success = (count = 1) =>
 describe("D1 REST APIへのSQL送信", () => {
   const fetchMock = vi.fn<typeof fetch>();
   beforeEach(() => {
+    vi.useFakeTimers();
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -131,9 +133,11 @@ describe("D1 REST APIへのSQL送信", () => {
           headers: { "Retry-After": "60" },
         }),
       );
-      const error = await executeD1Batch(config, [statement]).catch(
+      const pending = executeD1Batch(config, [statement]).catch(
         (error: unknown) => error,
       );
+      await vi.runAllTimersAsync();
+      const error = await pending;
       expect(error).toBeInstanceOf(D1ApiError);
       expect(error).toMatchObject({ kind: "http", status, retryAfter: "60" });
       expect(String(error)).not.toContain("dummy-token");
@@ -142,22 +146,26 @@ describe("D1 REST APIへのSQL送信", () => {
 
   it("通信失敗では元の例外を公開せず、後続リクエストを送らない", async () => {
     fetchMock.mockRejectedValue(new Error("dummy-token"));
-    const error = await executeD1Batch(config, Array(11).fill(statement)).catch(
+    const pending = executeD1Batch(config, Array(11).fill(statement)).catch(
       (error: unknown) => error,
     );
+    await vi.runAllTimersAsync();
+    const error = await pending;
     expect(error).toMatchObject({ kind: "network" });
     expect(String(error)).not.toContain("dummy-token");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it("2回目の送信が失敗した場合、3回目を送らず失敗を返す", async () => {
     fetchMock
       .mockResolvedValueOnce(success(10))
-      .mockResolvedValueOnce(new Response("", { status: 500 }));
-    await expect(
-      executeD1Batch(config, Array(21).fill(statement)),
-    ).rejects.toMatchObject({ kind: "http", status: 500 });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+      .mockImplementation(async () => new Response("", { status: 500 }));
+    const pending = executeD1Batch(config, Array(21).fill(statement)).catch(
+      (error: unknown) => error,
+    );
+    await vi.runAllTimersAsync();
+    expect(await pending).toMatchObject({ kind: "http", status: 500 });
+    expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
   it.each([
