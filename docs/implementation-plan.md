@@ -2,7 +2,7 @@
 
 作成日：2026-12-23
 
-状態：実装順序をユーザー確認済み。SSR開発基盤、articlesのスキーマ・マイグレーションに続き、第2段階のうちQiita一覧APIの1ページ取得・検証と、条件付きUPSERTのSQL生成とD1 REST APIの送信・応答検証、差分同期用の登録済みID確認と1 Organization分の差分同期・全件同期、Qiita・D1 APIの通信失敗・429・5xxの再試行と両Organizationの逐次実行を追加済み。CSS・画面とDBの接続・同期コマンド・件数ログ・workflowは未実装。実D1との接続確認は未実施。外部リソース作成・デプロイは未実施。
+状態：実装順序をユーザー確認済み。SSR開発基盤、articlesのスキーマ・マイグレーションに続き、第2段階のうちQiita一覧APIの1ページ取得・検証と、条件付きUPSERTのSQL生成とD1 REST APIの送信・応答検証、差分同期用の登録済みID確認と1 Organization分の差分同期・全件同期、Qiita・D1 APIの通信失敗・429・5xxの再試行と両Organizationの逐次実行と手動同期コマンドを追加済み。CSS・画面とDBの接続・件数ログ・workflowは未実装。実D1との接続確認は未実施。外部リソース作成・デプロイは未実施。
 
 仕様の正本は [specification.md](./specification.md)。判断の理由は [memo.md](../memo.md) を参照する。開発ツールは2026-12-23の公式調査に基づきcfを採用し、[cloudflare-tooling.md](./cloudflare-tooling.md) に根拠を記載する。
 
@@ -155,3 +155,5 @@ D1 REST APIの再試行を追加した。失敗した最大10 SQLの送信分だ
 両Organizationの同期を起動する `runSync` を追加した。指定モードでJISOU→JISSENの順に処理し、一方が失敗しても他方を処理する。いずれか失敗した場合は最後に例外を集約して投げる。同期コマンドの終了コード・件数ログ・別ジョブ間のconcurrencyは後続の差分で実装する。
 
 同期コマンドの準備として `parseSyncConfig` を追加した。delta/fullの明示、必須の環境変数、アカウントID・DB ID形式を通信前に検証し、エラーに入力値を含めない。同期コマンド本体・環境変数の実読み込み・件数ログは後続の差分とする。
+
+手動同期コマンド `npm run sync -- delta/full` を追加した。Vite+ PackでNode用コードをビルドし、実行時の環境変数を検証して両Organizationを同期する。成功0・失敗1で終了し、ログは開始・成否と安全なエラー分類に限定する。単体テストに加え、ビルド済みコマンドをモック通信の子プロセスで実行し、成功・設定不備の終了コードを確認した。実API・実D1への接続、件数ログ、workflowは後続の差分。

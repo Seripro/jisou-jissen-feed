@@ -7,7 +7,9 @@
     "typecheck": "cf workers types && tsc --noEmit",
     "build": "cf build",
     "db:generate": "drizzle-kit generate",
-    "test": "vp test run"
+    "test": "vp test run",
+    "sync:build": "vp pack src/sync/cli.ts --no-config --out-dir dist/sync --platform node --target node24",
+    "sync": "npm run sync:build && node dist/sync/cli.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",
