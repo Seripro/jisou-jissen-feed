@@ -2,7 +2,7 @@
 
 JISOU・JISSENのQiita記事をまとめて閲覧するWebアプリです。
 
-現在はSSRの開発基盤、記事DBのスキーマ・マイグレーション、Qiita一覧APIの1ページ取得・検証、条件付きUPSERTのSQL生成、D1 REST APIへの送信・応答検証、1 Organization分の差分同期・全件同期を実装しています。CSS、記事一覧、画面とDBの接続、定期実行は後続の差分で追加します。
+現在はSSRの開発基盤、記事DBのスキーマ・マイグレーション、Qiita一覧APIの1ページ取得・検証、条件付きUPSERTのSQL生成、D1 REST APIへの送信・応答検証、一覧のDB取得、1 Organization分の差分同期・全件同期を実装しています。CSS、記事一覧、画面とDBの接続、定期実行は後続の差分で追加します。
 
 ## ローカル開発
 
@@ -203,4 +203,14 @@ QiitaクライアントはOrganizationとページ番号を付けて、次のJSO
 
 ページは1以上の十進整数文字列かつJavaScriptの安全な整数とし、小数・指数表記・符号付き・空白付き・桁超過は拒否します。先頭ゼロは整数として受け付けます。同名パラメータは先頭の値を採用し、未知のパラメータは結果に含めません。有効な他の条件は維持します。
 
-今回は入力検証のみで、ルート・画面・D1の取得にはまだ接続していません。最終ページ超過の判定・302リダイレクト、条件変更時のページリセットは、DB取得・フォームの実装時に追加します。
+今回は入力検証のみで、ルート・画面・D1の取得にはまだ接続していません。最終ページ超過は `getArticleList` が判定します。302リダイレクトと条件変更時のページリセットは、ルート・フォームの実装時に追加します。
+
+## 記事一覧のDB取得
+
+`src/list/articles.ts` の `getArticleList(binding, query)` にWorkersのD1 bindingと `parseListQuery` で検証済みの条件を渡します。同期用のREST APIは使わず、Drizzleで生成した総件数・20記事のSELECTをD1の1回のbatchで実行します。同じOrganization条件を両SQLに適用し、同じトランザクション内で読みます。[D1公式のbatch仕様](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch)
+
+新着順は投稿日降順→ID降順、古い順は投稿日昇順→ID昇順、LGTM順はLGTM降順→投稿日降順→ID降順です。タグはDrizzleがJSONから配列へ戻します。
+
+通常は `{ kind: 'page', articles, totalCount, totalPages, page }`、0件は1ページ目・総ページ数1・空配列を返します。記事があり要求ページが範囲外の場合は `{ kind: 'redirect', page: 最終ページ }` を返します。画面側で通常結果と移動指示を区別できるようにしています。極大の範囲外ページでもOFFSETがJavaScriptの安全な整数を超えないよう上限を設け、総件数で移動先を判定します。DB失敗は空一覧に置き換えず呼び出し側へ返します。
+
+テストではD1 bindingの境界だけを一時SQLiteに置き換え、DrizzleによるSQL生成・結果変換を含めて実行します。全9条件の全ページ、同数LGTM・同じ投稿日での順序、20件・40件ちょうど、0件・最終ページ超過・極大ページ・DB失敗を確認します。生成SQLの索引利用は [一覧クエリの確認結果](docs/article-list-query-plan.md) に記録しています。WorkersのDB binding設定・画面接続と、実D1での結合・行消費量の計測はまだです。
