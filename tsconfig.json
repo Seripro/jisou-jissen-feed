@@ -10,7 +10,7 @@
     "skipLibCheck": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "types": []
+    "types": ["vite/client"]
   },
   "include": ["src", "tests", "cloudflare.config.ts", "vite.config.ts", "drizzle.config.ts", ".cloudflare/types"]
 }
