@@ -1,5 +1,12 @@
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import {
   findExistingArticleIds,
   listStoredArticleIds,
@@ -11,9 +18,13 @@ const config = {
   token: "dummy-token",
 };
 
+beforeEach(() => {
+  vi.spyOn(console, "info").mockImplementation(() => {});
+});
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("全件同期の開始時に保存済みIDを取得", () => {

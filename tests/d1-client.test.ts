@@ -38,6 +38,7 @@ describe("D1 REST APIへのSQL送信", () => {
     vi.useFakeTimers();
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "info").mockImplementation(() => {});
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -80,6 +81,7 @@ describe("D1 REST APIへのSQL送信", () => {
     }));
     expect(await executeD1Batch(config, statements)).toHaveLength(count);
     expect(fetchMock).toHaveBeenCalledTimes(Math.ceil(count / 10));
+    expect(console.info).toHaveBeenCalledTimes(Math.ceil(count / 10));
     const sent = fetchMock.mock.calls.flatMap(
       ([, options]) => JSON.parse(String(options?.body)).batch,
     );
@@ -166,6 +168,14 @@ describe("D1 REST APIへのSQL送信", () => {
     await vi.runAllTimersAsync();
     expect(await pending).toMatchObject({ kind: "http", status: 500 });
     expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(console.info).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        event: "d1_batch_succeeded",
+        statementCount: 10,
+        rowsRead: 10,
+        rowsWritten: 0,
+      }),
+    );
   });
 
   it.each([
@@ -179,6 +189,7 @@ describe("D1 REST APIへのSQL送信", () => {
     );
     expect(error).toMatchObject({ kind: "query" });
     expect(String(error)).not.toContain("dummy-token");
+    expect(console.info).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -200,6 +211,7 @@ describe("D1 REST APIへのSQL送信", () => {
     await expect(executeD1Batch(config, [statement])).rejects.toMatchObject({
       kind: "response",
     });
+    expect(console.info).not.toHaveBeenCalled();
   });
 
   it("任意項目のメタデータが省略されても、0と決めつけない", async () => {
@@ -216,6 +228,83 @@ describe("D1 REST APIへのSQL送信", () => {
         rowsWritten: undefined,
       },
     ]);
+  });
+
+  it("SQLごとの読み書き行数を合計し、SQL・値・取得データ・認証情報は出さない", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          result: [
+            {
+              success: true,
+              results: [{ title: "非公開の記事情報" }],
+              meta: { changes: 1, rows_read: 2, rows_written: 5 },
+            },
+            {
+              success: true,
+              results: [],
+              meta: { changes: 0, rows_read: 3, rows_written: 0 },
+            },
+          ],
+        }),
+      ),
+    );
+    await executeD1Batch(config, [
+      { sql: "SELECT ?", params: ["秘密の値"] },
+      statement,
+    ]);
+    expect(console.info).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        event: "d1_batch_succeeded",
+        statementCount: 2,
+        rowsRead: 5,
+        rowsWritten: 5,
+      }),
+    );
+  });
+
+  it("一部のSQLの行数が不明なら、その項目の合計だけをnullにする", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          result: [
+            { ...result, meta: { rows_read: 2, rows_written: 3 } },
+            { ...result, meta: { rows_written: 4 } },
+          ],
+        }),
+      ),
+    );
+    await executeD1Batch(config, [statement, statement]);
+    expect(console.info).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        event: "d1_batch_succeeded",
+        statementCount: 2,
+        rowsRead: null,
+        rowsWritten: 7,
+      }),
+    );
+  });
+
+  it("行数が両方省略された場合は0でなくnullを出す", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          result: [{ success: true, results: [] }],
+        }),
+      ),
+    );
+    await executeD1Batch(config, [statement]);
+    expect(console.info).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        event: "d1_batch_succeeded",
+        statementCount: 1,
+        rowsRead: null,
+        rowsWritten: null,
+      }),
+    );
   });
 
   it("UPSERTの送信データをSQLiteで実行でき、数値・タグと無変更スキップを維持する", async () => {

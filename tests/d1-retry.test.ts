@@ -35,6 +35,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-12-24T00:00:00Z"));
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
+  vi.spyOn(console, "info").mockImplementation(() => {});
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -65,6 +66,7 @@ describe("D1の送信単位の再試行", () => {
       ["20"],
     ]);
     expect(bodies[1]).toEqual(bodies[2]);
+    expect(console.info).toHaveBeenCalledTimes(3);
   });
 
   it("1秒・5秒・15秒待ち、同じ送信分を最大4回で終了する", async () => {

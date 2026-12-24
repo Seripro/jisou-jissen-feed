@@ -185,5 +185,23 @@ async function queryOnce(
   } catch (error) {
     throw new D1ApiError(error instanceof SyntaxError ? "response" : "network");
   }
-  return parseResults(data, batch.length);
+  const results = parseResults(data, batch.length);
+  function total(field: "rowsRead" | "rowsWritten"): number | null {
+    let count = 0;
+    for (const result of results) {
+      const value = result[field];
+      if (value === undefined) return null;
+      count += value;
+    }
+    return count;
+  }
+  console.info(
+    JSON.stringify({
+      event: "d1_batch_succeeded",
+      statementCount: batch.length,
+      rowsRead: total("rowsRead"),
+      rowsWritten: total("rowsWritten"),
+    }),
+  );
+  return results;
 }
