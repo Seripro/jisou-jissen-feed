@@ -297,3 +297,15 @@ Workers Secretの `GITHUB_TOKEN` には、このリポジトリを対象とす�
 権限は `contents: read` のみで、Qiita・Cloudflare・Cron起動用GitHubトークンのSecrets／Variablesは渡しません。同期CLIはビルドだけを行い、実同期・デプロイは実行しません。同じPR・ブランチへの更新では古いCIをキャンセルし、最新の変更を確認します。同期workflowの待機列とは別グループで、CI全体のタイムアウトは10分です。
 
 ローカルの `.env.local` を含まない一時コピーから、関連するトークン・設定の環境変数も除いて確認しました。既存の依存関係を再利用し、型検査・385件のテスト・Workerビルド・同期CLIビルドが成功しています。workflowはactionlintでも検証済みです。GitHubのUbuntu上でも `npm ci` とCI全体の成功を確認済みです（[実行結果](https://github.com/Seripro/jisou-jissen-feed/actions/runs/51594114269)）。
+
+## 自動デプロイ（CD）
+
+[deploy.yml](.github/workflows/deploy.yml) は、このリポジトリの `main` へのpushで起動したCIの成功後に動きます。CIで確認したコミットSHAをcheckoutし、依存関係をインストールしてWorkerをビルドした後、`cf deploy --prebuilt --no-provision` で公開します。CIの成功判定には [workflow_run](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run) を使います。PRのCI・失敗したCIではデプロイしません。
+
+設定は同期と共用のVariables `CLOUDFLARE_ACCOUNT_ID`・`CLOUDFLARE_D1_DATABASE_ID`、Secret `CLOUDFLARE_API_TOKEN` を使います。IDの前後の空白・改行を除去し、形式不正・未設定・開発用DB IDはビルド前に失敗させます。Cloudflareトークンはデプロイ実行ステップだけに渡します。
+
+Cron用の `GITHUB_TOKEN` はCloudflareに設定済みの値を引き継ぎます。`bindings.secret()` の宣言は残し、CDでSecret値を再送しません。初回作成やSecret消失時は、既存のSecret設定手順で設定してから再実行します。CDステップの `GH_TOKEN` はmainの先頭確認用の組み込みトークンで、Workerの `GITHUB_TOKEN` には渡しません。[CloudflareのSecret継承](https://developers.cloudflare.com/workers/configuration/secrets/)、[cfのビルド・デプロイ](https://developers.cloudflare.com/cf/projects/)
+
+CDは固定グループで直列実行し、実行中のデプロイをキャンセルしません。デプロイ直前にmainの先頭SHAを取得し、対象より新しいコミットがあればスキップして古いCIの再実行による巻き戻しを防ぎます。全体のタイムアウトは10分です。失敗後はActionsのDeploy実行から再実行でき、mainが進んでいる場合は最新コミットのCI成功後のDeployを確認します。
+
+この追加ではworkflowの作成までで、push・本番デプロイは行っていません。設定検証7ケースと、デプロイ実行・古いコミットのスキップ・GitHub API失敗・Cloudflareトークン不足の4ケースを、偽のCLIを使ってローカル確認しました。ローカル設定とアプリ用Secretのない一時コピーでも、既存の依存関係でWorkerビルドとprebuiltのdry-runを通過しました。actionlintは既知の未対応項目 `queue` の指摘だけを除外して検証しています。GitHub上でのCD実行とSecret継承の実動作は反映後に確認します。
