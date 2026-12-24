@@ -2,7 +2,7 @@
 
 JISOU・JISSENのQiita記事をまとめて閲覧するWebアプリです。
 
-記事一覧のSSR画面、D1スキーマ・マイグレーション、Qiita取得・差分／全件同期、手動同期コマンドを実装しています。実D1への初回全件同期で2,952件を保存し、無変更の再同期・差分同期と、remoteモードのSSRを全9条件・24ページで確認しています。Cron・GitHub Actions・CI・継続運用の負荷計測は後続の差分です。
+記事一覧のSSR画面、D1スキーマ・マイグレーション、Qiita取得・差分／全件同期、手動同期コマンドを実装しています。実D1への初回全件同期で2,952件を保存し、無変更の再同期・差分同期と、remoteモードのSSRを全9条件・24ページで確認しています。GitHub Actionsの同期workflowを追加済みです。Actions上の実行確認・Cron接続・CI・継続運用の負荷計測は後続の差分です。
 
 ## ローカル開発
 
@@ -226,7 +226,7 @@ Organizationは送信ボタン、ソートは選択＋「適用」のGETフォ�
 
 `cloudflare.config.ts` の `DB` bindingは `CLOUDFLARE_D1_DATABASE_ID` が未設定なら開発用ID `00000000-0000-4000-8000-000000000001` を使います。これは実DBの作成済みIDではありません。本番接続・デプロイ前には実DBのIDを設定してください。通常の `npm run dev` とテストでは従来の開発用IDを使い、ローカルDBを維持します。`npm run dev:remote` は実D1を読むための明示的な別モードです。
 
-[SSRの検証記録](docs/ssr-verification.md) にテストとローカルD1での確認範囲を記載しています。ブラウザ接続の問題によりデスクトップ・モバイルの目視、キーボード操作、画像取得失敗時の見え方は未確認です。テスト用にローカルへ登録した45記事は確認後に削除済みです。実Qiita・実D1への同期やデプロイは行っていません。
+[SSRの検証記録](docs/ssr-verification.md) にテストとローカル・実D1での確認範囲を記載しています。ブラウザ接続の問題によりデスクトップ・モバイルの目視、キーボード操作、画像取得失敗時の見え方は未確認です。テスト用にローカルへ登録した45記事は確認後に削除済みです。アプリのデプロイは行っていません。
 
 ## 実D1との接続・初回同期
 
@@ -252,3 +252,24 @@ npm run dev:remote
 ```
 
 `cloudflare.config.ts` は `.env.local` からアカウントID・DB IDだけを設定に使い、トークンをWorkerのbindingへ渡しません。remoteモードは実DB IDがなければ停止します。Viteのremote bindingは実D1に接続するため、このモードでDBを変更するコードを動かせば実データに影響します。現在の閲覧WorkerのルートはSELECTだけです。[D1公式のremote binding](https://developers.cloudflare.com/d1/best-practices/local-development/#remote-bindings)
+
+## GitHub Actionsでの同期
+
+[sync.yml](.github/workflows/sync.yml) は `workflow_dispatch` で起動します。差分は `mode=delta`、全件は `mode=full` です。Node.js 24で依存関係を `npm ci` でインストールし、同期コードをビルドして既存CLIを実行します。トークンは同期実行ステップだけに渡し、インストール・ビルドには渡しません。
+
+リポジトリの Settings → Secrets and variables → Actions に以下を設定します。ローカルの `.env.local` はActionsへ転送されません。
+
+| 種別 | 名前 | 内容 |
+| --- | --- | --- |
+| Variables | `CLOUDFLARE_ACCOUNT_ID` | 対象アカウントID |
+| Variables | `CLOUDFLARE_D1_DATABASE_ID` | 記事用D1のDB ID |
+| Secrets | `CLOUDFLARE_API_TOKEN` | ローカル同期・デプロイと共用するトークン |
+| Secrets | `QIITA_TOKEN` | Qiitaの読み取り用トークン |
+
+workflowをデフォルトブランチへ反映後、Actions → Sync Qiita articles → Run workflowでデフォルトブランチとモードを選びます。別ブランチ・タグを選んだ場合はジョブをスキップします。失敗後の再実行も同じ手順です。全件同期は全取得・保存成功後に削除対象も削除します。成功・失敗と各Organizationの件数は実行結果とJSONログで確認できます。
+
+差分・全件は固定の `qiita-article-sync` グループで直列実行し、実行中はキャンセルせず、待機は `queue: max`（最大100件）にします。待機上限を超えた起動はキャンセルされるため、日次全件同期が欠けた場合は手動で実行します。ジョブ全体は依存関係のインストール・ビルドを含め30分でタイムアウトします。ローカルの手動同期はActionsの排他対象外なので、同時に起動しません。[GitHub公式のconcurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
+
+この差分ではworkflowファイルの追加までで、push・GitHubのVariables／Secrets設定・Actions上の実行は行っていません。Cronからの起動と通常CIは後続です。GitHubの `schedule` は使用しません。
+
+ローカルでは同期ビルドと、不正なモード4例がAPI接続前に終了コード1で失敗することを確認しました。actionlint 1.7.12は公式の `queue` キーに未対応のため、そのキーに対する構文指摘だけを除外して残りの検証を通しています。GitHub上での待機・排他・タイムアウトの動作は未検証です。

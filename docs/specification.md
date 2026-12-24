@@ -4,7 +4,7 @@
 
 更新：Cloudflare CronからGitHub Actionsを起動し、Actionsで同期する構成を採用。D1は記事テーブルのみとする。差分の混在ページ継続案・削除の単一記事取得は不採用。
 
-状態：主要設計と実装順序を確認済み。DBスキーマ、同期処理・手動コマンドと記事一覧SSRを実装済み。専用実D1へ2,952件の初回全件同期、無変更の全件再同期・差分同期、remote SSRの全9条件・24ページを確認した。ブラウザ目視・操作確認、Cron／GitHub Actions／CI、継続運用の負荷計測・アプリのデプロイは未実施。詳細は [implementation-plan.md](./implementation-plan.md)、実同期結果は [initial-sync.md](./initial-sync.md)、画面の検証範囲は [ssr-verification.md](./ssr-verification.md) を参照。
+状態：主要設計と実装順序を確認済み。DBスキーマ、同期処理・手動コマンドと記事一覧SSRを実装済み。専用実D1へ2,952件の初回全件同期、無変更の全件再同期・差分同期、remote SSRの全9条件・24ページを確認した。同期workflowを追加済み。Actions上の実行確認、ブラウザ目視・操作確認、Cron／CI、継続運用の負荷計測・アプリのデプロイは未実施。詳細は [implementation-plan.md](./implementation-plan.md)、実同期結果は [initial-sync.md](./initial-sync.md)、画面の検証範囲は [ssr-verification.md](./ssr-verification.md) を参照。
 
 ## 1. この文書の扱い
 
