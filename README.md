@@ -2,7 +2,7 @@
 
 JISOU・JISSENのQiita記事をまとめて閲覧するWebアプリです。
 
-記事一覧のSSR画面、D1スキーマ・マイグレーション、Qiita取得・差分／全件同期、手動同期コマンドを実装しています。実D1への初回全件同期で2,952件を保存し、無変更の再同期・差分同期と、remoteモードのSSRを全9条件・24ページで確認しています。GitHub Actionsの同期workflowとCronからの起動処理を追加済みです。Actions上の実行確認・CI・継続運用の負荷計測・デプロイは後続の差分です。
+記事一覧のSSR画面、D1スキーマ・マイグレーション、Qiita取得・差分／全件同期、手動同期コマンドを実装しています。実D1への初回全件同期で2,952件を保存し、無変更の再同期・差分同期と、remoteモードのSSRを全9条件・24ページで確認しています。GitHub Actionsの同期workflow・通常CIとCronからの起動処理を追加済みです。Actions上の実行確認・継続運用の負荷計測・デプロイは後続の差分です。
 
 ## ローカル開発
 
@@ -270,7 +270,7 @@ workflowをデフォルトブランチへ反映後、Actions → Sync Qiita arti
 
 差分・全件は固定の `qiita-article-sync` グループで直列実行し、実行中はキャンセルせず、待機は `queue: max`（最大100件）にします。待機上限を超えた起動はキャンセルされるため、日次全件同期が欠けた場合は手動で実行します。ジョブ全体は依存関係のインストール・ビルドを含め30分でタイムアウトします。ローカルの手動同期はActionsの排他対象外なので、同時に起動しません。[GitHub公式のconcurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 
-workflowファイルとCronからの起動処理を追加済みです。push・GitHubのVariables／Secrets設定・Actions上の実行は行っていません。通常CIは後続です。GitHubの `schedule` は使用しません。
+workflowファイルとCronからの起動処理を追加済みです。push・GitHubのVariables／Secrets設定・Actions上の実行は行っていません。GitHubの `schedule` は使用しません。
 
 ローカルでは同期ビルドと、不正なモード4例がAPI接続前に終了コード1で失敗することを確認しました。actionlint 1.7.12は公式の `queue` キーに未対応のため、そのキーに対する構文指摘だけを除外して残りの検証を通しています。GitHub上での待機・排他・タイムアウトの動作は未検証です。
 
@@ -287,3 +287,11 @@ Workers Secretの `GITHUB_TOKEN` には、このリポジトリを対象とす�
 成功ログ `sync_dispatch_accepted` はGitHubが起動要求を受理したことだけを示します。現行APIの200と旧来の204を受け付け、同期結果はActions側で確認します。再試行は `sync_dispatch_retry`、最終失敗は `sync_dispatch_failed` に予定時刻・モード・分類・HTTPステータスを記録し、安全な例外を投げてCronイベントも失敗にします。Authorization・生レスポンス・生の例外はログに出しません。日次枠で失敗した場合はActionsから `full` を手動実行します。[GitHub APIのバージョン](https://docs.github.com/en/rest/about-the-rest-api/api-versions)
 
 追加した28件を含む385件のテスト、型検査、Workerビルドが成功しています。テストではfetchをモックし、遅延時の時刻判定・再試行・期限・秘密情報非表示を確認しています。実GitHubへの起動・デプロイ・Cloudflare上のCron実行・CPU計測は未実施です。開発サーバーは停止したままです。
+
+## 通常CI
+
+[ci.yml](.github/workflows/ci.yml) は `main` へのpushと、`main` 向けPull Requestで起動します。Ubuntu・Node.js 24で `npm ci` → 型検査 → Vitest → Workerビルド → 同期CLIビルドを順番に実行します。[GitHub公式の起動イベント](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)、[Node.jsの設定・npmキャッシュ](https://github.com/actions/setup-node)
+
+権限は `contents: read` のみで、Qiita・Cloudflare・Cron起動用GitHubトークンのSecrets／Variablesは渡しません。同期CLIはビルドだけを行い、実同期・デプロイは実行しません。同じPR・ブランチへの更新では古いCIをキャンセルし、最新の変更を確認します。同期workflowの待機列とは別グループで、CI全体のタイムアウトは10分です。
+
+ローカルの `.env.local` を含まない一時コピーから、関連するトークン・設定の環境変数も除いて確認しました。既存の依存関係を再利用し、型検査・385件のテスト・Workerビルド・同期CLIビルドが成功しています。workflowはactionlintでも検証済みです。GitHubのUbuntu上での `npm ci` とCI全体の動作は、反映後に確認します。
