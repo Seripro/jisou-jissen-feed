@@ -4,7 +4,7 @@
 
 更新：Cloudflare CronからGitHub Actionsを起動し、Actionsで同期する構成を採用。D1は記事テーブルのみとする。差分の混在ページ継続案・削除の単一記事取得は不採用。
 
-状態：主要設計と実装順序を確認済み。DBスキーマ、同期処理・手動コマンドと記事一覧SSRを実装済み。専用実D1へ2,952件の初回全件同期、無変更の全件再同期・差分同期、remote SSRの全9条件・24ページを確認した。同期workflowを追加済み。Actions上の実行確認、ブラウザ目視・操作確認、Cron／CI、継続運用の負荷計測・アプリのデプロイは未実施。詳細は [implementation-plan.md](./implementation-plan.md)、実同期結果は [initial-sync.md](./initial-sync.md)、画面の検証範囲は [ssr-verification.md](./ssr-verification.md) を参照。
+状態：主要設計と実装順序を確認済み。DBスキーマ、同期処理・手動コマンドと記事一覧SSRを実装済み。専用実D1へ2,952件の初回全件同期、無変更の全件再同期・差分同期、remote SSRの全9条件・24ページを確認した。同期workflowとCronからの起動処理を追加済み。Actions・Cronの実環境での実行確認、ブラウザ目視・操作確認、CI、継続運用の負荷計測・アプリのデプロイは未実施。詳細は [implementation-plan.md](./implementation-plan.md)、実同期結果は [initial-sync.md](./initial-sync.md)、画面の検証範囲は [ssr-verification.md](./ssr-verification.md) を参照。
 
 ## 1. この文書の扱い
 
@@ -206,6 +206,8 @@ ActionsからD1へはCloudflare公式REST APIを利用する。Drizzleはスキ�
 - GitHubのデフォルトブランチにworkflowを置き、起動先ブランチも固定する。入力は `delta` / `full` の許可リストで検証する。
 - GitHubの60日無活動による自動停止は `schedule` の制約であり、この起動経路では依存しない。稼働維持のための自動コミットは追加しない。
 - WorkersからのAPI成功は「起動要求が受理された」ことを示す。記事同期の成功はActionsのジョブ結果で確認する。起動待ち・障害による遅延は残る。
+- 起動APIは1リクエスト30秒、一時障害は最大3回再試行（1秒・5秒・15秒、Retry-After優先）。Workersでの長時間待機を避ける実装上の上限として、起動処理全体を60秒とし、指定待機と次の30秒が収まらなければその枠を失敗にする。日次失敗は手動fullで回復する。
+- 起動先は設定ファイルでSeripro/jisou-jissen-feed・sync.yml・mainに固定し、GitHubトークンはWorkers SecretのGITHUB_TOKENとして宣言する。
 
 [Cloudflare Cron](https://developers.cloudflare.com/workers/configuration/cron-triggers/)、[GitHubの定期実行条件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)、[workflow_dispatch API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
 

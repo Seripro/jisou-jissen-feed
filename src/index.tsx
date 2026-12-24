@@ -5,12 +5,13 @@ import { getArticleList } from "./list/articles";
 import { listHref } from "./list/links";
 import { ArticleListPage, ArticleListError } from "./list/page";
 import { parseListQuery } from "./list/query";
+import { triggerSync, type TriggerEnv } from "./sync/trigger";
 
 // Vite開発時もJSモジュールではなくCSSとして取得する。
 const stylesheetHref = import.meta.env.DEV
   ? `${stylesheet}?direct`
   : stylesheet;
-const app = new Hono<{ Bindings: { DB: D1Database } }>();
+export const app = new Hono<{ Bindings: { DB: D1Database } }>();
 
 app.get("/", async (c) => {
   const query = parseListQuery(new URL(c.req.url).searchParams);
@@ -39,4 +40,7 @@ app.get("/", async (c) => {
   }
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  scheduled: triggerSync,
+} satisfies ExportedHandler<{ DB: D1Database } & TriggerEnv>;

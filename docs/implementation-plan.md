@@ -2,7 +2,7 @@
 
 作成日：2026-12-23
 
-状態：DBスキーマ、記事同期・再試行・ログ・手動同期コマンドと、記事一覧SSR・絞り込み・ソート・ページ送り・Tailwind・空状態／エラー表示を実装済み。専用実D1へ初回全件同期で2,952件を保存し、全件再同期・差分同期の書き込み0件、remote SSRの全9条件・24ページを確認済み。同期workflowを追加済み。Actions上の実行確認、ブラウザでの目視・操作確認、Cron／CI、継続運用の負荷計測・デプロイは未実施。
+状態：DBスキーマ、記事同期・再試行・ログ・手動同期コマンドと、記事一覧SSR・絞り込み・ソート・ページ送り・Tailwind・空状態／エラー表示を実装済み。専用実D1へ初回全件同期で2,952件を保存し、全件再同期・差分同期の書き込み0件、remote SSRの全9条件・24ページを確認済み。同期workflowとCronからの起動処理を追加済み。Actions・Cronの実環境での実行確認、ブラウザでの目視・操作確認、CI、継続運用の負荷計測・デプロイは未実施。
 
 仕様の正本は [specification.md](./specification.md)。判断の理由は [memo.md](../memo.md) を参照する。開発ツールは2026-12-23の公式調査に基づきcfを採用し、[cloudflare-tooling.md](./cloudflare-tooling.md) に根拠を記載する。
 
@@ -175,3 +175,5 @@ SSR画面・GETフォーム・ページ送り・空状態・503・302・Tailwind
 実接続の準備として専用D1を作成し、マイグレーションを適用した。Qiita認証とOrganization条件、実D1の0件・4索引・remote SSR読み取りを確認した。`.env.local` の実行時読み込みとremote開発モードを追加した。初回全件同期はCloudflareの同期用トークン設定待ち。詳細は [initial-sync.md](./initial-sync.md)。
 
 共用Cloudflare APIトークンの設定後、初回全件同期でJISOU 2,929件・JISSEN 23件を保存した。全件再同期・差分同期も成功し、変更なしでは書き込み0件となった。実D1に対するremote SSRは全9条件・24ページで順序と件数を確認した。同期時間とD1行消費量は [initial-sync.md](./initial-sync.md) に記録した。
+
+第4段階としてCronから同期workflowを起動するscheduledハンドラーを追加した。予定時刻18:00 UTCはfull、それ以外はdeltaで起動し、起動先main・sync.ymlとGitHub Secretを設定した。通信失敗・429・5xxの再試行は最大3回、1回30秒・起動処理全体60秒とし、長いRetry-Afterでは失敗する。追加28件を含む385テスト・型検査・Workerビルドを確認済み。Secret設定・デプロイ・実Cronからの起動は後続。手順は [README](../README.md#cloudflare-cronからの起動)。

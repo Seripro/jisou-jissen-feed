@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import app from "../src/index";
+import { app } from "../src/index";
 import { getArticleList } from "../src/list/articles";
 import type { Article } from "../src/qiita/article";
 
