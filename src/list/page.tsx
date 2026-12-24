@@ -11,9 +11,7 @@ type PageResult = Extract<
 const numberFormat = new Intl.NumberFormat("ja-JP");
 const dateFormat = new Intl.DateTimeFormat("ja-JP", {
   timeZone: "Asia/Tokyo",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
+  dateStyle: "long",
 });
 
 function Layout({
@@ -49,17 +47,11 @@ function Layout({
                 JISOU <span class="font-normal text-stone-400">/</span> JISSEN
               </a>
             </h1>
-            <p class="text-xs font-medium tracking-wide text-stone-500 sm:text-sm">
-              Qiita記事リーダー
-            </p>
           </div>
         </header>
         <main id="main" class="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
           {children}
         </main>
-        <footer class="mx-auto max-w-6xl px-4 pb-8 text-xs leading-6 text-stone-500 sm:px-8">
-          記事はQiitaで開きます。記事情報・LGTM数は定期的に更新されます。
-        </footer>
       </body>
     </html>
   );
@@ -76,9 +68,6 @@ function Filters({ query }: { query: ArticleListQuery }) {
       <form action="/" method="get">
         <input type="hidden" name="sort" value={query.sort} />
         <fieldset>
-          <legend class="mb-2 text-xs font-medium text-stone-600">
-            Organization
-          </legend>
           <div class="inline-flex rounded-lg bg-stone-200/60 p-1">
             {options.map(({ value, label }) => (
               <button
@@ -108,6 +97,7 @@ function Filters({ query }: { query: ArticleListQuery }) {
           <select
             id="sort"
             name="sort"
+            onchange="this.form.requestSubmit()"
             class="min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 text-sm sm:w-48"
           >
             <option value="newest" selected={query.sort === "newest"}>
@@ -121,84 +111,103 @@ function Filters({ query }: { query: ArticleListQuery }) {
             </option>
           </select>
         </div>
-        <button
-          type="submit"
-          class="min-h-11 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium hover:border-stone-500"
-        >
-          適用
-        </button>
       </form>
     </div>
   );
 }
 
 function ArticleCard({ article }: { article: Article }) {
+  const authorUrl = `https://qiita.com/${encodeURIComponent(article.authorId)}`;
   return (
-    <li class="min-w-0">
-      <a
-        href={article.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        class="group flex h-full flex-col rounded-xl border border-stone-200 bg-white p-5 transition-colors hover:border-green-700 motion-reduce:transition-none sm:p-6"
-      >
-        <div class="flex items-center justify-between gap-3 text-xs">
-          <span class="font-bold tracking-wider text-green-800">
-            {article.organization.toUpperCase()}
+    <li class="relative min-w-0 px-4 py-6 sm:px-7 sm:py-8">
+      <article class="grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-x-3 sm:gap-x-4">
+        <a
+          href={authorUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`@${article.authorId}のQiitaアカウント（別タブで開きます）`}
+          class="relative z-10 flex size-10 items-center justify-center overflow-hidden rounded-full bg-stone-100 text-sm font-bold text-stone-500"
+        >
+          <span aria-hidden="true">
+            {article.authorId.slice(0, 1).toUpperCase()}
           </span>
-          <span class="text-stone-400" aria-hidden="true">
-            ↗
-          </span>
-        </div>
-        <h3 class="mt-4 break-words text-lg leading-relaxed font-bold group-hover:text-green-800">
-          {article.title}
-        </h3>
-        <div class="mt-4 flex flex-wrap gap-1.5">
-          {article.tags.map((tag) => (
-            <span class="max-w-full rounded bg-stone-100 px-2 py-1 text-xs break-all text-stone-600">
-              {tag}
-            </span>
-          ))}
-        </div>
-        <div class="mt-auto flex items-end justify-between gap-3 pt-6">
-          <div class="flex min-w-0 items-center gap-2.5">
-            <span class="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-stone-100 text-xs font-bold text-stone-500">
-              <span aria-hidden="true">
-                {article.authorId.slice(0, 1).toUpperCase()}
-              </span>
-              {article.authorAvatarUrl !== "" && (
-                <img
-                  src={article.authorAvatarUrl}
-                  alt=""
-                  width="36"
-                  height="36"
-                  loading="lazy"
-                  decoding="async"
-                  class="absolute inset-0 size-9 object-cover"
-                />
-              )}
-            </span>
-            <div class="min-w-0 text-xs leading-5">
-              {article.authorName.trim() !== "" && (
-                <p class="break-words font-medium text-stone-700">
-                  {article.authorName}
-                </p>
-              )}
-              <p class="break-all text-stone-500">@{article.authorId}</p>
-              <time datetime={article.createdAt} class="block text-stone-500">
+          {article.authorAvatarUrl !== "" && (
+            <img
+              src={article.authorAvatarUrl}
+              alt=""
+              width="40"
+              height="40"
+              loading="lazy"
+              decoding="async"
+              referrerpolicy="no-referrer"
+              onerror="this.hidden=true"
+              class="absolute inset-0 size-10 bg-stone-100 object-cover"
+            />
+          )}
+        </a>
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+            <div class="min-w-0 flex-1">
+              <a
+                href={authorUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="relative z-10 inline-block max-w-full text-sm leading-6 break-words hover:underline"
+              >
+                @{article.authorId}
+                {article.authorName.trim() !== "" && ` (${article.authorName})`}
+                <span class="sr-only">
+                  （Qiitaアカウントを別タブで開きます）
+                </span>
+              </a>
+              <time
+                datetime={article.createdAt}
+                class="mt-0.5 block text-xs leading-5 text-stone-500 sm:text-sm"
+              >
                 {dateFormat.format(new Date(article.createdAt))}
               </time>
             </div>
-          </div>
-          <span class="flex shrink-0 items-center gap-1.5 text-sm font-semibold tabular-nums text-stone-600">
-            <span aria-hidden="true" class="text-stone-400">
-              ♥
+            <span class="pt-0.5 text-xs font-medium tracking-wide text-stone-500">
+              {article.organization.toUpperCase()}
             </span>
+          </div>
+          <h3 class="mt-3 text-lg leading-relaxed font-bold break-words sm:text-xl">
+            <a
+              href={article.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="article-link hover:text-green-800"
+            >
+              {article.title}
+              <span class="sr-only">（Qiitaの記事を別タブで開きます）</span>
+            </a>
+          </h3>
+          <div class="mt-2 flex flex-wrap gap-1.5">
+            {article.tags.map((tag) => (
+              <span class="max-w-full rounded bg-stone-100 px-2 py-0.5 text-xs leading-5 break-all text-stone-600 sm:text-sm">
+                {tag}
+              </span>
+            ))}
+          </div>
+          <span class="mt-4 flex items-center gap-1.5 text-sm tabular-nums text-stone-600">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" />
+            </svg>
             {numberFormat.format(article.likesCount)}
-            <span class="text-[10px] font-medium">LGTM</span>
+            <span class="sr-only">LGTM</span>
           </span>
         </div>
-        <span class="sr-only">（Qiitaの記事を別タブで開きます）</span>
-      </a>
+      </article>
     </li>
   );
 }
@@ -308,7 +317,7 @@ export function ArticleListPage({
             記事がありません
           </p>
         ) : (
-          <ul class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <ul class="divide-y divide-stone-200 overflow-hidden rounded-xl border border-stone-200 bg-white">
             {result.articles.map((article) => (
               <ArticleCard article={article} />
             ))}

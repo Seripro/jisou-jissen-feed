@@ -68,13 +68,13 @@ describe("記事一覧のSSR", () => {
       "Hono",
       "1,234",
       "LGTM",
-      "2026/12/24",
+      "2026年12月24日",
     ])
       expect(html).toContain(text);
     expect(html).toMatch(/<link rel="stylesheet" href="[^"]+"/);
     expect(html).toContain(`href="${article.url}" target="_blank" rel="noopener noreferrer"`);
     expect(html).toContain('datetime="2026-12-23T15:30:00.000Z"');
-    expect(html).toContain('width="36" height="36" loading="lazy"');
+    expect(html).toContain('width="40" height="40" loading="lazy"');
     expect(html).not.toContain("<script");
     expect(fetch).not.toHaveBeenCalled();
     expect(getList).toHaveBeenCalledExactlyOnceWith(binding, {
@@ -82,6 +82,31 @@ describe("記事一覧のSSR", () => {
       sort: "newest",
       page: 1,
     });
+  });
+
+  it("投稿者アイコンと名前はアカウントへ、タイトルは記事へリンクし、入れ子にしない", async () => {
+    const html = await (await app.request("/", {}, env)).text();
+    const links = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)];
+    const authors = links.filter(([, attributes]) => attributes!.includes('href="https://qiita.com/author"'));
+    expect(authors).toHaveLength(2);
+    expect(authors.some(([, , content]) => content!.includes("<img"))).toBe(true);
+    expect(authors.some(([, , content]) => content!.includes("@author (表示名)"))).toBe(true);
+    for (const [, attributes] of authors) {
+      expect(attributes).toContain('target="_blank"');
+      expect(attributes).toContain('rel="noopener noreferrer"');
+    }
+    const title = links.find(([, attributes]) => attributes!.includes(`href="${article.url}"`));
+    expect(title?.[2]).toContain(article.title);
+    expect(title?.[2]).not.toContain("@author");
+    expect(links.every(([, , content]) => !content!.includes("<a "))).toBe(true);
+  });
+
+  it("投稿者IDをURLの単一パス要素として扱う", async () => {
+    const authorId = 'user/other?x="test"';
+    getList.mockResolvedValue(result({ articles: [{ ...article, authorId }] }));
+    const html = await (await app.request("/", {}, env)).text();
+    expect(html).toContain(`href="https://qiita.com/${encodeURIComponent(authorId)}"`);
+    expect(html).not.toContain('href="https://qiita.com/user/other');
   });
 
   it("空の表示名・アイコン・タグを扱う", async () => {
@@ -124,6 +149,8 @@ describe("記事一覧のSSR", () => {
     expect(forms[0]).toContain('name="sort" value="likes"');
     expect(forms[1]).toContain('name="org" value="jissen"');
     expect(forms[1]).toContain('value="likes" selected');
+    expect(forms[1]).toMatch(/<select\b[^>]*onchange="this\.form\.requestSubmit\(\)"/);
+    expect(forms[1]).not.toContain("<button");
     const allButton = forms[0]!.match(/<button[^>]*>すべて<\/button>/)?.[0];
     expect(allButton).toBeDefined();
     expect(allButton).not.toContain('name="org"');

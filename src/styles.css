@@ -6,6 +6,22 @@
     "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
 }
 
+@layer components {
+  /* 記事リンクを行全体に広げ、z-10の投稿者リンクは独立して操作できるようにする。 */
+  .article-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .article-link:focus-visible {
+    outline: none;
+  }
+  .article-link:focus-visible::after {
+    outline: 2px solid #15803d;
+    outline-offset: -3px;
+  }
+}
+
 @layer base {
   html {
     color-scheme: light;
