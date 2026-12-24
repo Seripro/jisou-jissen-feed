@@ -30,6 +30,10 @@ HTTP経由で全Organization／JISOU／JISSEN × 3ソートの全ページ、合
 
 CSSの200・text/css、scriptタグがないこと、`/?org=jissen&sort=likes&page=999` が302で同条件の2ページ目へ移動することも確認した。同期結果・行消費量は [initial-sync.md](./initial-sync.md)。これはHTTP経由の検証であり、以下のブラウザ目視やCloudflare上の閲覧WorkerのCPU計測は含まない。
 
+## 公開URLでのHTTP確認
+
+初回デプロイ後、公開URLでも全9条件・24ページの順序と20件区切りが実D1の期待値と一致した。CSSの200・text/css、最終ページ超過の302、未知ルートの404も確認した。URLとデプロイ情報は [deployment-verification.md](./deployment-verification.md)。以下のブラウザ目視は引き続き未確認。
+
 ## 未確認
 
 ブラウザアクセスホストが利用不可で、ネイティブChromeの取得もタイムアウトしたため、目視の確認は完了していない。デスクトップ・モバイルの見た目、横はみ出し、キーボード操作、フォーカスの見え方、画像取得失敗時の表示は、ブラウザが利用可能になった時点で確認する。実装・HTMLテストだけで目視確認済みとは扱わない。

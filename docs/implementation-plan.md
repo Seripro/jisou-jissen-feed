@@ -2,7 +2,7 @@
 
 作成日：2026-12-23
 
-状態：DBスキーマ、記事同期・再試行・ログ・手動同期コマンドと、記事一覧SSR・絞り込み・ソート・ページ送り・Tailwind・空状態／エラー表示を実装済み。専用実D1へ初回全件同期で2,952件を保存し、全件再同期・差分同期の書き込み0件、remote SSRの全9条件・24ページを確認済み。同期workflow・通常CIとCronからの起動処理を追加済み。Actions・Cronの実環境での実行確認、ブラウザでの目視・操作確認、継続運用の負荷計測・デプロイは未実施。
+状態：DBスキーマ、記事同期・再試行・ログ・手動同期コマンドと、記事一覧SSR・絞り込み・ソート・ページ送り・Tailwind・空状態／エラー表示を実装済み。専用実D1へ初回全件同期で2,952件を保存し、全件再同期・差分同期の書き込み0件、remote SSRの全9条件・24ページを確認済み。ActionsのCI・手動全件／差分同期は実環境で成功し、Workerの公開・Cron登録・公開SSRの全9条件24ページを確認済み。Cronからの初回自動起動・差分同期も成功。日次切り替え・継続運用の負荷計測、ブラウザの目視・操作確認は後続。
 
 仕様の正本は [specification.md](./specification.md)。判断の理由は [memo.md](../memo.md) を参照する。開発ツールは2026-12-23の公式調査に基づきcfを採用し、[cloudflare-tooling.md](./cloudflare-tooling.md) に根拠を記載する。
 
@@ -179,3 +179,7 @@ SSR画面・GETフォーム・ページ送り・空状態・503・302・Tailwind
 第4段階としてCronから同期workflowを起動するscheduledハンドラーを追加した。予定時刻18:00 UTCはfull、それ以外はdeltaで起動し、起動先main・sync.ymlとGitHub Secretを設定した。通信失敗・429・5xxの再試行は最大3回、1回30秒・起動処理全体60秒とし、長いRetry-Afterでは失敗する。追加28件を含む385テスト・型検査・Workerビルドを確認済み。Secret設定・デプロイ・実Cronからの起動は後続。手順は [README](../README.md#cloudflare-cronからの起動)。
 
 通常CIを同期workflowと別に追加した。mainへのpush・main向けPRを対象に、Node.js 24で依存関係のインストール・型検査・Vitest・Workerと同期CLIのビルドを順番に実行する。アプリ用Secretは渡さず、同じPR・ブランチの古いCIはキャンセル、全体10分制限とした。ローカル設定を含まない一時コピーと既存の依存関係で、型検査・385テスト・両ビルドの成功を確認した。workflowはactionlintを通過。GitHubのUbuntu上での依存関係インストール・CI実行は反映後に確認する。
+
+GitHub上のCIと手動全件／差分同期を確認し、Workersへ初回デプロイした。公開SSRは全9条件24ページで実D1と一致し、5分Cronの登録をAPIでも確認した。GitHubトークンはWorker Secretとして設定した。実行URL・時間・行消費と未確認範囲は [deployment-verification.md](./deployment-verification.md)。
+
+22:40 JSTのCronから自動差分同期が起動し、両Organizationとも成功した。保存変更・削除・D1書き込みは0件。日次切り替え・24時間以上の確認・CPU計測は後続とする。

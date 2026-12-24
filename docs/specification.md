@@ -4,7 +4,7 @@
 
 更新：Cloudflare CronからGitHub Actionsを起動し、Actionsで同期する構成を採用。D1は記事テーブルのみとする。差分の混在ページ継続案・削除の単一記事取得は不採用。
 
-状態：主要設計と実装順序を確認済み。DBスキーマ、同期処理・手動コマンドと記事一覧SSRを実装済み。専用実D1へ2,952件の初回全件同期、無変更の全件再同期・差分同期、remote SSRの全9条件・24ページを確認した。同期workflow・通常CIとCronからの起動処理を追加済み。Actions・Cronの実環境での実行確認、ブラウザ目視・操作確認、継続運用の負荷計測・アプリのデプロイは未実施。詳細は [implementation-plan.md](./implementation-plan.md)、実同期結果は [initial-sync.md](./initial-sync.md)、画面の検証範囲は [ssr-verification.md](./ssr-verification.md) を参照。
+状態：主要設計と実装順序を確認済み。DBスキーマ、同期処理・手動コマンドと記事一覧SSRを実装済み。専用実D1へ2,952件の初回全件同期、無変更の全件再同期・差分同期、remote SSRの全9条件・24ページを確認した。ActionsのCI・手動全件／差分同期は実環境で成功し、Workerの公開・Cron登録・公開SSRの全9条件24ページを確認済み。Cronからの初回自動起動・差分同期も成功。日次切り替え・継続運用の負荷計測、ブラウザ目視・操作確認は後続（[公開環境の記録](./deployment-verification.md)）。詳細は [implementation-plan.md](./implementation-plan.md)、実同期結果は [initial-sync.md](./initial-sync.md)、画面の検証範囲は [ssr-verification.md](./ssr-verification.md) を参照。
 
 ## 1. この文書の扱い
 
@@ -411,4 +411,4 @@ Vitestは同期ロジックの単体テストと、Workers向けの公式統合�
 | 実装順序 | 2026-12-23確認済み：開発環境・DB → 記事同期 → SSR一覧 → Cron・Actions起動 → CI・実測・運用。詳細は実装計画を参照 |
 | 要実測 | Actions実行時間・滞留、D1行消費と接続、SSR・起動処理のWorkers CPU |
 
-主要な仕様確認と実装計画の整理は完了し、ユーザー指示により小さな差分で実装を開始。リポジトリ公開可否・接続先・Secret設定などの運用準備と性能実測は別途必要。専用D1の作成・初回同期は実施済み。アプリのデプロイは未実施。
+主要な仕様確認と実装計画の整理は完了し、ユーザー指示により小さな差分で実装を開始。公開リポジトリ・接続先・Secret設定を確認し、専用D1の作成・初回同期は実施済み。アプリの初回デプロイも実施済み。継続運用の確認・性能実測は後続。
