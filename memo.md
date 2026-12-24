@@ -14,6 +14,8 @@
 | 投稿者の表示名が空の場合がある         | ユーザーIDで補完する                                               |
 | 記事を1件ずつ保存するとDBへの通信回数が増える | 複数記事を1つのSQLでまとめて登録・更新する。D1は1 SQLに渡せる値（バインドパラメータ）が最大100個なので、10カラム × 10記事＝100個となる単位に分ける。100記事なら10記事ずつのSQLを10個作る。テーブル全体の行数・列数に対する上限ではない。送信リクエストも適切にまとめ、同期自体は1ジョブで実行する |
 | WorkersのCPU時間制限で記事同期が複雑になる | CronはGitHub Actionsの起動だけを担当し、Qiita取得・JSON解析・D1保存はActionsで実行する |
+| GitHub ActionsからD1に接続したい | D1 bindingはWorkers内で使う接続の仕組みなので、Workersの外で動くActionsでは直接使えない。同期処理はD1 REST APIを使い、認証付きHTTPリクエストでSQLと値を送る |
+| 記事を表示する処理を簡単に書きたい | 表示側はWorkers内で動くため、D1 bindingとDrizzleで記事を取得する。HTTPの接続先・認証ヘッダー・JSON変換・API応答解析を自前で書く必要がなく、同期用のD1 REST APIクライアントは使わない |
 | GitHub Actionsの定期実行は公開リポジトリで60日無活動だと停止する | GitHub側のscheduleを使わず、Cloudflare Cronからworkflow_dispatchで起動する |
 | 同期管理のテーブル・カラムを最小限にしたい | D1は表示に必要なarticlesの10列だけとする。進捗・取得済みIDはActions内で扱い、排他はconcurrencyを使う。失敗時は先頭から再実行する |
 | Actionsを無料で使いたい | 公開リポジトリと標準Linuxランナーを前提にする。実際の公開可否は本番準備前に確認する |
