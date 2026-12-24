@@ -14,6 +14,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-12-24T00:00:00Z"));
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -50,6 +52,31 @@ describe("Qiita APIの再試行", () => {
     expect(
       new Set(fetchMock.mock.calls.map(([, options]) => options?.signal)).size,
     ).toBe(4);
+    expect(
+      vi
+        .mocked(console.info)
+        .mock.calls.map(([line]) => JSON.parse(String(line))),
+    ).toEqual(
+      [1_000, 5_000, 15_000].map((waitMs, index) => ({
+        event: "qiita_page_retry",
+        organization: "jisou",
+        page: 2,
+        kind: "http",
+        status: 503,
+        retryAttempt: index + 1,
+        waitMs,
+      })),
+    );
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        event: "qiita_page_failed",
+        organization: "jisou",
+        page: 2,
+        kind: "http",
+        status: 503,
+        attempts: 4,
+      }),
+    );
   });
 
   it.each([429, 500, 502, 503, 599])(
@@ -66,6 +93,17 @@ describe("Qiita APIの再試行", () => {
         link: null,
       });
       expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(
+        JSON.parse(String(vi.mocked(console.info).mock.calls.at(-1)![0])),
+      ).toEqual({
+        event: "qiita_page_fetched",
+        organization: "jisou",
+        page: 1,
+        articleCount: 0,
+        totalCount: null,
+        attempts: 2,
+      });
+      expect(console.error).not.toHaveBeenCalled();
     },
   );
 

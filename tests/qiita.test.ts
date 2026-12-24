@@ -130,6 +130,8 @@ describe("Qiita一覧APIの1ページ取得", () => {
     vi.useFakeTimers();
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -166,6 +168,17 @@ describe("Qiita一覧APIの1ページ取得", () => {
       link,
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(console.info).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        event: "qiita_page_fetched",
+        organization: "jisou",
+        page: 2,
+        articleCount: 1,
+        totalCount: 2921,
+        attempts: 1,
+      }),
+    );
+    expect(console.error).not.toHaveBeenCalled();
   });
 
   it("空配列・省略されたページ情報をそのまま返す", async () => {
@@ -182,6 +195,8 @@ describe("Qiita一覧APIの1ページ取得", () => {
         fetchArticlesPage("jisou", page, "dummy-token"),
       ).rejects.toThrow("Invalid Qiita page");
       expect(fetchMock).not.toHaveBeenCalled();
+      expect(console.info).not.toHaveBeenCalled();
+      expect(console.error).not.toHaveBeenCalled();
     },
   );
 
@@ -212,6 +227,16 @@ describe("Qiita一覧APIの1ページ取得", () => {
       expect(fetchMock).toHaveBeenCalledTimes(
         status === 429 || status >= 500 ? 4 : 1,
       );
+      expect(console.error).toHaveBeenCalledExactlyOnceWith(
+        JSON.stringify({
+          event: "qiita_page_failed",
+          organization: "jisou",
+          page: 1,
+          kind: "http",
+          status,
+          attempts: status === 429 || status >= 500 ? 4 : 1,
+        }),
+      );
     },
   );
 
@@ -237,6 +262,17 @@ describe("Qiita一覧APIの1ページ取得", () => {
     await expect(
       fetchArticlesPage("jisou", 1, "dummy-token"),
     ).rejects.toMatchObject({ kind: "response" });
+    expect(console.info).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        event: "qiita_page_failed",
+        organization: "jisou",
+        page: 1,
+        kind: "response",
+        status: null,
+        attempts: 1,
+      }),
+    );
   });
 
   it("不正な総件数を成功として返さない", async () => {

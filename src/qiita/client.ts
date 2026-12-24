@@ -20,16 +20,41 @@ export async function fetchArticlesPage(
   const deadline = Date.now() + 30 * 60_000;
   for (let attempt = 0; ; attempt++) {
     try {
-      return await fetchArticlesPageOnce(organization, page, token);
+      const result = await fetchArticlesPageOnce(organization, page, token);
+      console.info(
+        JSON.stringify({
+          event: "qiita_page_fetched",
+          organization,
+          page,
+          articleCount: result.articles.length,
+          totalCount: result.totalCount,
+          attempts: attempt + 1,
+        }),
+      );
+      return result;
     } catch (error) {
       if (!(error instanceof QiitaApiError)) throw error;
+      const { kind, status } = error;
+      function fail(): never {
+        console.error(
+          JSON.stringify({
+            event: "qiita_page_failed",
+            organization,
+            page,
+            kind,
+            status,
+            attempts: attempt + 1,
+          }),
+        );
+        throw error;
+      }
       const temporary =
         error.kind === "network" ||
         (error.kind === "http" &&
           error.status !== null &&
           (error.status === 429 ||
             (error.status >= 500 && error.status <= 599)));
-      if (!temporary || attempt >= delays.length) throw error;
+      if (!temporary || attempt >= delays.length) fail();
 
       let delay = delays[attempt]!;
       if (error.kind === "http" && error.retryAfter !== null) {
@@ -41,7 +66,18 @@ export async function fetchArticlesPage(
       }
       // この取得の30分枠に次のリクエストまで収まらなければ失敗する。
       // ジョブ全体の30分制限はworkflow側で設定する。
-      if (Date.now() + delay + 30_000 >= deadline) throw error;
+      if (Date.now() + delay + 30_000 >= deadline) fail();
+      console.info(
+        JSON.stringify({
+          event: "qiita_page_retry",
+          organization,
+          page,
+          kind: error.kind,
+          status: error.status,
+          retryAttempt: attempt + 1,
+          waitMs: delay,
+        }),
+      );
       await new Promise<void>((resolve) => setTimeout(resolve, delay));
     }
   }
