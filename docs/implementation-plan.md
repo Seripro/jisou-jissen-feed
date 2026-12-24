@@ -2,7 +2,7 @@
 
 作成日：2026-12-23
 
-状態：実装順序をユーザー確認済み。SSR開発基盤、articlesのスキーマ・マイグレーションに続き、第2段階のうちQiita一覧APIの1ページ取得・検証と、条件付きUPSERTのSQL生成とD1 REST APIの送信・応答検証、差分同期用の登録済みID確認と1 Organization分の差分同期を追加済み。CSS・画面とDBの接続・全件同期・再試行・両Organizationの実行制御・workflowは未実装。実D1との接続確認は未実施。外部リソース作成・デプロイは未実施。
+状態：実装順序をユーザー確認済み。SSR開発基盤、articlesのスキーマ・マイグレーションに続き、第2段階のうちQiita一覧APIの1ページ取得・検証と、条件付きUPSERTのSQL生成とD1 REST APIの送信・応答検証、差分同期用の登録済みID確認と1 Organization分の差分同期・全件同期を追加済み。CSS・画面とDBの接続・再試行・両Organizationの実行制御・workflowは未実装。実D1との接続確認は未実施。外部リソース作成・デプロイは未実施。
 
 仕様の正本は [specification.md](./specification.md)。判断の理由は [memo.md](../memo.md) を参照する。開発ツールは2026-12-23の公式調査に基づきcfを採用し、[cloudflare-tooling.md](./cloudflare-tooling.md) に根拠を記載する。
 
@@ -145,3 +145,5 @@ SSR開発基盤、DBスキーマ、Qiitaの1ページ取得・データ検証、
 全件同期の準備として、開始時点の保存済み記事IDをOrganization条件で全件取得する `listStoredArticleIds` を追加した。ID列だけ取得し、書き込みは行わない。全件同期のページ走査・削除対象計算・削除処理との接続は後続の差分とする。
 
 削除用SQLを生成する `buildArticleDeletes` を追加した。OrganizationとIDの両方を条件にし、最大90 ID＋Organizationの91バインドに分割する。SQLiteで対象外記事の保持・Organization移動・再実行を検証する。削除対象の選定・全件同期との接続・実D1への削除は未実施。
+
+1 Organization分の全件同期を追加した。全ページ・先頭再取得が成功した後にUPSERTし、全保存成功後だけ削除する。件数・Linkの矛盾、100ページ上限、取得・保存・削除失敗をモックで検証する。再試行・両Organizationの実行制御・実APIとの接続確認は未実装または未実施。

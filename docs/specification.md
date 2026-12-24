@@ -4,7 +4,7 @@
 
 更新：Cloudflare CronからGitHub Actionsを起動し、Actionsで同期する構成を採用。D1は記事テーブルのみとする。差分の混在ページ継続案・削除の単一記事取得は不採用。
 
-状態：主要要件・設計方針・実装順序を確認済み。実装計画は [implementation-plan.md](./implementation-plan.md) に整理。SSR開発基盤、DBスキーマ・初回マイグレーション、Qiitaの1ページ取得・データ検証、条件付きUPSERTのSQL生成とD1 REST APIへの送信・応答検証、差分同期用の登録済みID確認と1 Organization分の差分同期を実装済み。実D1との接続確認、画面とDBの接続・全件同期・再試行・両Organizationの実行制御・記事一覧は後続の小さな差分で実装する。
+状態：主要要件・設計方針・実装順序を確認済み。実装計画は [implementation-plan.md](./implementation-plan.md) に整理。SSR開発基盤、DBスキーマ・初回マイグレーション、Qiitaの1ページ取得・データ検証、条件付きUPSERTのSQL生成とD1 REST APIへの送信・応答検証、差分同期用の登録済みID確認と1 Organization分の差分同期・全件同期を実装済み。実D1との接続確認、画面とDBの接続・再試行・両Organizationの実行制御・記事一覧は後続の小さな差分で実装する。
 
 ## 1. この文書の扱い
 
@@ -302,7 +302,7 @@ Actionsの同時実行制御により、全件同期の取得・保存・削除�
 
 ### 10.4 100ページ上限
 
-単純走査は最大10,000件／Organization。100ページ目が満杯で終端を確認できない、または総件数が上限を超える場合は取得成功とせず、そのOrganizationの削除を行わない。
+単純走査は最大10,000件／Organization。`Total-Count` がちょうど10,000で `next` がない場合は100ページ目を終端と判断し、先頭再取得・保存・削除へ進みます。100ページ目が満杯で終端を確認できない、または総件数が上限を超える場合は取得成功とせず、そのOrganizationの削除を行わない。
 
 全記事要件に件数上限は追加しない。上限に近づいた際は公式 `created:` による期間分割を設計・実通信検証する。Actionsへの移動でCPU制限は切り離せるが、Qiitaのページ上限はなくならない。[Qiita API](https://qiita.com/api/v2/docs)、[期間検索](https://help.qiita.com/ja/articles/qiita-search-options)
 
