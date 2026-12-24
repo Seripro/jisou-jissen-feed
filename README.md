@@ -88,6 +88,8 @@ HTTP 200だけでなくAPI全体・各SQLの成功と結果数を検証し、取
 
 重複IDを除いて最大90 ID＋Organizationの91バインドずつ問い合わせます。IDが空配列なら通信せず、D1通信失敗・不正な応答は例外にし、未登録と誤判定しません。生成SQLの絞り込み・分割はSQLiteとモック通信で検証しています。差分同期では、この結果を次ページ取得の判断に使います。
 
+全件同期向けには、同じファイルの `listStoredArticleIds(config, organization)` で対象Organizationの保存済みIDをすべて取得します。確認するID一覧を渡す差分同期用の関数とは異なり、Organizationだけを条件にID列を取得します。返り値は `Set<string>` で、通信失敗や不正なID応答は例外にします。この関数自体は削除・更新を行いません。全件同期からの呼び出しと削除対象の計算は未実装です。
+
 ## 差分同期
 
 `src/sync/delta.ts` の `syncDelta(config, organization, qiitaToken)` は、1 Organization分の差分同期を実行します。最新100件がすべて同じOrganizationで未登録の場合だけ次ページへ進み、登録済みが混在するか100件未満なら終了します。必要なページの取得・登録済み確認がすべて成功した後、登録済みの記事も含めて条件付きUPSERTへ渡します。削除は行いません。

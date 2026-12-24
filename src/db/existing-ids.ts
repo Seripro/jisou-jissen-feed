@@ -4,6 +4,32 @@ import type { Organization } from "../qiita/article";
 import { D1ApiError, executeD1Batch, type D1Config } from "./client";
 import { articles } from "./schema";
 
+// 全件同期の開始時に取得し、Qiitaから取得したIDとの差分で削除対象を求める。
+export async function listStoredArticleIds(
+  config: D1Config,
+  organization: Organization,
+): Promise<Set<string>> {
+  if (organization !== "jisou" && organization !== "jissen")
+    throw new Error("Invalid organization");
+
+  const dialect = new SQLiteSyncDialect();
+  const results = await executeD1Batch(config, [
+    dialect.sqlToQuery(sql`
+      SELECT ${articles.id} FROM ${articles}
+      WHERE ${articles.organization} = ${organization}
+    `),
+  ]);
+  const ids = new Set<string>();
+  for (const result of results) {
+    for (const row of result.results) {
+      if (typeof row.id !== "string" || row.id.trim() === "")
+        throw new D1ApiError("response");
+      ids.add(row.id);
+    }
+  }
+  return ids;
+}
+
 export async function findExistingArticleIds(
   config: D1Config,
   organization: Organization,
