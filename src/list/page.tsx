@@ -26,6 +26,10 @@ function Layout({
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta
+          name="google-site-verification"
+          content="pn6PVTNmg6WroWBKoUfDGY3UR9zOSZ_deHujVJhhfuQ"
+        />
         <title>JISOU・JISSEN Qiita記事リーダー</title>
         <meta
           name="description"
